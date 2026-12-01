@@ -7,7 +7,11 @@ Arcade-Drift-Spiel in 3D. Es läuft im Browser (auch auf dem Handy) und als Wind
 ## Features
 - Eigene Fahrphysik mit Heckantrieb, Handbremse, Drift-Assistent und Gegenlenk-Hilfe
 - Punktewertung mit Combo und Multiplikator bis x5, Rundenzeiten, Bestzeit pro Strecke
-- 5 Autos in der Garage, 9 Lackierungen, abnehmbarer Heckflügel
+- 3D-Garage mit Dyno-Prüfstand: Leistungs- und Drehmomentkurve live auf dem Monitor, Vergleich mit dem vorigen Lauf
+- Münzsystem: Drifts, Runden und Bestzeiten bringen Münzen für neue Autos und Tuning
+- 8 Tuning-Teile (Motor, Turbo, ECU, Getriebe, Reifen, Fahrwerk, Leichtbau, Sperrdifferenzial), die die Fahrphysik verändern
+- 5 Autos (3 davon kaufbar), 9 Lackierungen, abnehmbarer Heckflügel
+- Steuerung frei belegbar: 2 Tasten pro Aktion, Controller-Tasten und Lenkachse, Totzone, Lenk-Kurve, Vibration, Touch-Buttongröße, Neigungssteuerung am Handy
 - 4 Strecken und ein Strecken-Editor für eigene Kurse
 - 4 Kameras (Folgen, Weit, Tief, Haube), Minikarte, Reifenspuren, Rauch
 - Synthetischer Sound für Motor, Reifen, Aufprall und Jingles (ohne Audiodateien)
@@ -25,6 +29,8 @@ src/cars.js           Low-Poly-Autos
 src/audio.js          WebAudio-Synth
 src/input.js          Tastatur, Touch, Gamepad
 src/editor.js         Strecken-Editor
+src/tuning.js         Tuning-Teile, Preise, Dyno-Kurve
+src/garage.js         3D-Garage mit Prüfstand
 vendor/               Three.js r160 (lokal, damit es offline läuft)
 electron/             Desktop-Hülle
 .github/workflows/    Pages-Deploy und Windows-Build

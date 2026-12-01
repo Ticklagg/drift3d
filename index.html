@@ -19,6 +19,7 @@
       <div class="pill">Bestwert<b id="hBest">0</b></div>
       <div class="pill">Runde<b id="hLap">0:00.0</b></div>
       <div class="pill">Beste Runde<b id="hBestLap">–</b></div>
+      <div class="pill c">Münzen<b id="hCoins">0</b></div>
     </div>
     <canvas id="minimap" width="160" height="160"></canvas>
     <button class="gbtn" id="gOpen" aria-label="Pause">II</button>
@@ -44,16 +45,32 @@
         <button class="big" data-go="garage">Garage</button>
         <button class="big" data-go="tracks">Strecken</button>
         <button class="big" data-go="settings">Einstellungen</button>
-        <button class="big" data-go="help">Steuerung</button>
+        <button class="big" data-go="controls">Steuerung</button>
         <button class="big" id="bQuit" hidden>Beenden</button>
         <p class="mnote" id="mNow"></p>
       </section>
 
       <section data-s="garage" hidden>
-        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Garage</h3></div>
-        <div class="clist" id="clist"></div>
-        <h4>Lackierung</h4><div class="sw" id="sw"></div>
-        <div class="mrow"><button id="mWing">Heckflügel: an</button></div>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Garage</h3><span class="coins" id="gCoins">0</span></div>
+        <div class="tabs" role="tablist">
+          <button data-tab="cars" class="on">Autos</button><button data-tab="tune">Tuning</button><button data-tab="paint">Lack</button><button data-tab="dyno">Dyno</button>
+        </div>
+        <div data-pane="cars"><div class="clist" id="clist"></div></div>
+        <div data-pane="tune" hidden>
+          <div class="specs" id="tSpecs"></div>
+          <div class="plist" id="plist"></div>
+        </div>
+        <div data-pane="paint" hidden>
+          <h4>Lackierung</h4><div class="sw" id="sw"></div>
+          <div class="mrow"><button id="mWing">Heckflügel: an</button></div>
+        </div>
+        <div data-pane="dyno" hidden>
+          <canvas id="dyno" width="720" height="420"></canvas>
+          <div class="specs" id="dRes"></div>
+          <button class="big go" id="dRun">Dyno-Lauf starten</button>
+          <p class="mnote">Der Lauf misst die Leistungskurve deines aktuellen Setups. Die gestrichelte Linie zeigt den vorigen Lauf.</p>
+        </div>
+        <p class="mnote" id="gMsg"></p>
         <button class="big go" data-go="drive">Fahren</button>
       </section>
 
@@ -79,22 +96,38 @@
         <div class="mrow"><button id="bDef">Standardwerte</button></div>
       </section>
 
-      <section data-s="help" hidden>
+      <section data-s="controls" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Steuerung</h3></div>
-        <dl class="keys">
-          <dt><kbd>W</kbd> <kbd>↑</kbd></dt><dd>Gas</dd>
-          <dt><kbd>S</kbd> <kbd>↓</kbd></dt><dd>Bremse / Rückwärts</dd>
-          <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Lenken</dd>
-          <dt><kbd>Leertaste</kbd></dt><dd>Handbremse</dd>
-          <dt><kbd>C</kbd></dt><dd>Kamera</dd>
-          <dt><kbd>R</kbd></dt><dd>Neustart</dd>
-          <dt><kbd>Esc</kbd></dt><dd>Pause / Menü</dd>
-          <dt><kbd>F</kbd></dt><dd>Vollbild</dd>
-        </dl>
-        <h4>Controller</h4>
-        <p class="mnote">RT Gas · LT Bremse · linker Stick lenken · A Handbremse · Y Kamera · X Neustart · Start Menü</p>
+        <div class="tabs" role="tablist">
+          <button data-tab="kb" class="on">Tastatur</button><button data-tab="pad">Controller</button><button data-tab="touch">Touch</button><button data-tab="tips">Tipps</button>
+        </div>
+        <div data-pane="kb">
+          <div class="binds" id="bindKeys"></div>
+          <p class="mnote">Feld anklicken, dann die neue Taste drücken. Esc bricht ab. <kbd>F</kbd> schaltet immer auf Vollbild.</p>
+          <div class="mrow"><button id="kbReset">Tastatur zurücksetzen</button></div>
+        </div>
+        <div data-pane="pad" hidden>
+          <p class="padstat" id="padStat">Kein Controller erkannt. Drück eine Taste am Controller.</p>
+          <div class="binds" id="bindPad"></div>
+          <label>Totzone <span id="vDead"></span><input type="range" id="sDead" min="0" max="0.4" step="0.01"></label>
+          <label>Lenk-Kurve <span id="vCurve"></span><input type="range" id="sCurve" min="1" max="2.5" step="0.05"></label>
+          <label>Vibration <span id="vRum"></span><input type="range" id="sRum" min="0" max="1" step="0.05"></label>
+          <div class="mrow"><button id="pInv">Lenkachse umkehren: aus</button><button id="pRumTest">Vibration testen</button></div>
+          <div class="mrow"><button id="padReset">Controller zurücksetzen</button></div>
+          <p class="mnote">Menü mit dem Controller: D-Pad ↑↓ wählen, A bestätigen, B zurück.</p>
+        </div>
+        <div data-pane="touch" hidden>
+          <div class="mrow"><button id="tTilt">Neigungssteuerung: aus</button></div>
+          <label>Neigungs-Empfindlichkeit <span id="vTiltS"></span><input type="range" id="sTiltS" min="0.4" max="2" step="0.05"></label>
+          <label>Button-Größe <span id="vTbs"></span><input type="range" id="sTbs" min="0.7" max="1.4" step="0.05"></label>
+          <p class="mnote">Bei Neigungssteuerung lenkst du, indem du das Handy wie ein Lenkrad kippst. Die Pfeil-Buttons verschwinden dann.</p>
+        </div>
+        <div data-pane="tips" hidden>
         <h4>Drift-Tipps</h4>
         <p class="mnote">Einlenken und kurz Handbremse, oder hart bremsen und dabei lenken. Mit Gas halten: in die Kurve lenken = mehr Winkel, gegenlenken oder Gas weg = raus. Lange Drifts erhöhen den Multiplikator bis x5. Mauer, Gras oder Dreher löschen die Combo.</p>
+        <h4>Münzen</h4>
+        <p class="mnote">Jeder gewertete Drift bringt Münzen (Punkte ÷ 10), jede Runde 100, eine neue Bestzeit 250. Damit kaufst du in der Garage Autos und Tuning-Teile.</p>
+        </div>
       </section>
     </div>
   </div>

@@ -7,9 +7,9 @@ export const WHEELBASE = { A, B };
 export class Car {
   constructor() {
     this.P = { ...DEF };
-    this.m = 1250; this.I = 2300; this.carPow = 1; this.carGrip = 1;
+    this.m = 1250; this.I = 2300; this.carPow = 1; this.carGrip = 1; this.top = 62; this.steerAdd = 0; this.rearF = 1;
   }
-  setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; }
+  setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; this.top = st.top || 62; this.steerAdd = st.steerAdd || 0; this.rearF = st.rear || 1; }
   reset(track) {
     const a = track.T[0], b = track.T[3];
     this.s = { x: a[0], y: a[1], h: Math.atan2(b[1] - a[1], b[0] - a[0]), u: 0, v: 0, r: 0, st: 0, slide: 0, on: true, ax: 0, ay: 0,
@@ -33,7 +33,7 @@ export class Car {
     if (!c.drift && c.kick > 0 && Math.abs(beta) > 0.12 && spd > 8 && c.u > 0) { c.drift = true; c.dSpd = spd; }
     if (c.drift && (Math.abs(beta) < 0.07 || spd < 5 || c.u <= 0 || c.noGas > 0.7)) c.drift = false;
     const grip = !c.drift && c.kick <= 0;
-    const lock = P.steer * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
+    const lock = (P.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
     const align = c.u > 2 ? Math.max(-lock, Math.min(lock, Math.atan2(c.v + A * c.r, c.u))) : 0;
     const intoTurn = -Math.sign(steerIn) === Math.sign(beta);
     const tgt = c.drift && P.assist > 0 ? align + (intoTurn ? steerIn * maxSt * 0.35 : 0) : steerIn * maxSt + align * P.assist * (1 - Math.abs(steerIn) * 0.5);
@@ -44,12 +44,12 @@ export class Car {
     const us = Math.max(Math.abs(c.u), 3), dir = c.u < -0.5 ? -1 : 1;
     const af = Math.atan2(c.v + A * c.r, us) - st * dir, ar = Math.atan2(c.v - B * c.r, us);
     let FxR = 0, FxF = 0;
-    if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * Math.max(0.2, 1 - Math.max(0, c.u) / 62);
+    if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
     if (brake) {
       if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * mu * Nf * 0.75 * K.brake; FxR += -sg * mu * Nr * 0.55 * K.brake; }
       else FxR = c.u > -6 ? -3500 * K.brake : 0; // Rückwärtsgang, max ~20 km/h
     }
-    let muR = mu * P.rear;
+    let muR = mu * P.rear * this.rearF;
     if (K.hb) { FxR = -Math.sign(c.u) * muR * Nr * 0.5; muR *= 0.7; }
     else if (c.kick > 0 && !c.drift) muR *= 0.78;
     if (grip) muR *= 1.08;
@@ -111,7 +111,7 @@ export class Score {
       this.idle += dt;
       if (this.idle > 1.1) {
         const gain = Math.round(this.combo * this.mult);
-        this.pts += gain; this.flash = '+' + gain.toLocaleString('de-DE'); this.flashT = 1.2; this.combo = 0; this.dTime = 0;
+        this.pts += gain; this.lastGain = gain; this.flash = '+' + gain.toLocaleString('de-DE'); this.flashT = 1.2; this.combo = 0; this.dTime = 0;
         this.events.push('bank');
         if (this.pts > this.best) this.best = this.pts;
       }

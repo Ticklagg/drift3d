@@ -1,19 +1,22 @@
-// Drift 3D – Einstiegspunkt: verbindet Welt, Physik, Eingabe, Sound und Menü
+// Drift 3D – Einstiegspunkt: verbindet Welt, Physik, Eingabe, Sound, Garage und Menü
 import * as THREE from 'three';
 import { PRESETS, Track, store } from './track.js';
 import { Car, Score, DEF, WHEELBASE } from './physics.js';
 import { createWorld, buildTrack } from './world.js';
 import { CARS, COLORS, buildCar, tailMat } from './cars.js';
 import { outlines } from './gfx.js';
-import { Input } from './input.js';
+import { Input, ACTIONS, PAD_NAMES, keyName } from './input.js';
 import { Sound } from './audio.js';
 import { createEditor } from './editor.js';
+import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno } from './tuning.js';
+import { createGarage, GARAGE_POS } from './garage.js';
 
 const $ = id => document.getElementById(id);
 const game = $('game');
 const native = window.driftNative || null; // von Electron (preload) gesetzt
 const isTouch = matchMedia('(pointer:coarse)').matches;
 if (isTouch) game.classList.add('touch');
+const fmtN = n => Math.round(n).toLocaleString('de-DE');
 
 // ---------- Renderer & Szene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -23,24 +26,33 @@ game.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1500);
 const world = createWorld(scene);
+const dynoCv = $('dyno');
+const garage = createGarage(scene, dynoCv);
 
 // ---------- Zustand ----------
 let custom = store.get('tracks', []);
 const allTracks = () => PRESETS.concat(custom);
 const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam: 0 }, store.get('settings', {}));
 const lapBest = store.get('laps', {});
+let coins = store.get('coins', 500);
+const owned = new Set(store.get('owned', CARS.filter(c => !c.price).map(c => c.name)));
+const upgrades = store.get('upgrades', {});
 let track, TG;
 const car = new Car();
 Object.assign(car.P, store.get('tuning', {}));
 const score = new Score(); score.best = store.get('best', 0);
-const input = new Input(game);
+const input = new Input(game, store.get('controls', null));
+const saveControls = () => store.set('controls', input.cfg);
 const sound = new Sound(); sound.setVolume(settings.vol);
+function addCoins(n) { coins += n; store.set('coins', coins); $('gCoins').textContent = fmtN(coins); }
 
 // ---------- Autos ----------
 const carGroup = new THREE.Group(); scene.add(carGroup);
 const paint = store.get('paint', {});
 const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); if (paint[M.name]) { M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; } return M; });
-let cur = 0;
+let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
+const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
+const statsOf = M => tunedStats(M.st, upOf(M));
 
 // ---------- Spuren & Rauch ----------
 const MK = 3000, mkPos = new Float32Array(MK * 18); let mkI = 0, mkN = 0;
@@ -57,14 +69,15 @@ function addMark(a, b) {
 const puff = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
 const smoke = []; for (let i = 0; i < 160; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: 0xeeeeee, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); smoke.push({ s, l: 0, vx: 0, vz: 0 }); }
 let smI = 0;
+function spawnSmoke(x, y, z, vx, vz) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = 1; o.s.visible = true; o.s.position.set(x, y, z); o.vx = vx; o.vz = vz; o.s.scale.setScalar(1); }
 function rearWheels() { const c = car.s, ch = Math.cos(c.h), sh = Math.sin(c.h), B = WHEELBASE.B; return [-1, 1].map(s => [c.x - B * ch - s * 0.88 * sh, c.y - B * sh + s * 0.88 * ch]); }
 function effects(dt) {
   const c = car.s, w = rearWheels();
-  if (c.slide > 0 && lastRW) {
+  if (!paused && c.slide > 0 && lastRW) {
     addMark(lastRW[0], w[0]); addMark(lastRW[1], w[1]);
-    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = 1; o.s.visible = true; o.s.position.set(p[0], 0.4, p[1]); o.vx = (Math.random() - .5) * 2; o.vz = (Math.random() - .5) * 2; o.s.scale.setScalar(1); }
+    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2);
   }
-  lastRW = c.slide > 0 ? w : null;
+  lastRW = !paused && c.slide > 0 ? w : null;
   for (const o of smoke) { if (o.l <= 0) continue; o.l -= dt * 0.55; o.s.position.x += o.vx * dt; o.s.position.z += o.vz * dt; o.s.position.y += dt * 0.9; o.s.scale.setScalar(1 + (1 - o.l) * 5); o.s.material.opacity = Math.max(0, o.l) * 0.42; if (o.l <= 0) o.s.visible = false; }
 }
 
@@ -75,7 +88,7 @@ const camPos = new THREE.Vector3();
 function updateCam(dt) {
   const c = car.s, [, dist, hgt, lagV] = CAMS[settings.cam], spd = car.speed;
   const ch = Math.cos(c.h), sh = Math.sin(c.h), vx = c.u * ch - c.v * sh, vy = c.u * sh + c.v * ch;
-  if (dist < 0) { // Cockpit
+  if (dist < 0) {
     camPos.set(c.x - ch * dist, hgt, c.y - sh * dist); camera.position.copy(camPos);
     camera.lookAt(c.x + ch * 20, 1.0, c.y + sh * 20); camYaw = c.h;
   } else {
@@ -93,12 +106,23 @@ function updateCam(dt) {
   $('vig').style.opacity = Math.min(0.75, Math.max(0, (spd - 14) / 26));
 }
 let orbit = 0;
-function menuCam(dt) {
-  const c = car.s; orbit += dt * 0.3; const w = game.clientWidth, h = game.clientHeight, narrow = w < 700;
-  camera.position.set(c.x + Math.cos(orbit) * 7.5, 2.4, c.y + Math.sin(orbit) * 7.5); camera.lookAt(c.x, 0.7, c.y);
+const camLook = new THREE.Vector3(), camWant = new THREE.Vector3();
+function menuCam(dt, cx, cz, inGarage) {
+  const w = game.clientWidth, h = game.clientHeight, narrow = w < 700;
+  if (inGarage && dyno.on) { // Seitenansicht beim Dyno-Lauf
+    const k = Math.min(1, dyno.t / 6);
+    camWant.set(cx - 2.5 + k * 3, 1.5 + Math.sin(dyno.t * 0.5) * 0.1, cz + 8.2 - k * 1.2);
+    camLook.set(cx - 0.4, 0.7, cz);
+  } else {
+    orbit += dt * (inGarage ? 0.18 : 0.3); const r = 7.5;
+    camWant.set(cx + Math.cos(orbit) * r, inGarage ? 2.0 : 2.4, cz + Math.sin(orbit) * r);
+    camLook.set(cx, 0.7, cz);
+  }
+  if (!camInit) { camera.position.copy(camWant); camInit = true; } else camera.position.lerp(camWant, Math.min(1, dt * 3));
+  camera.lookAt(camLook);
   if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
-  if (narrow) camera.clearViewOffset(); else camera.setViewOffset(w, h, -Math.min(w * 0.22, 280), 0, w, h);
-  world.sun.position.set(c.x + 40, 70, c.y + 25); world.sun.target.position.set(c.x, 0, c.y); world.sky.position.copy(camera.position);
+  if (narrow) camera.clearViewOffset(); else camera.setViewOffset(w, h, -Math.min(w * 0.22, 290), 0, w, h);
+  world.sun.position.set(cx + 40, 70, cz + 25); world.sun.target.position.set(cx, 0, cz); world.sky.position.copy(camera.position);
 }
 
 // ---------- Minikarte ----------
@@ -127,45 +151,147 @@ function doReset() {
 }
 
 // ---------- Menü ----------
-let paused = true, started = false;
+let paused = true, started = false, screen = 'home', gTab = 'cars';
 function show(sc) {
+  if (screen === 'garage' && sc !== 'garage') leaveGarage();
+  const wasGarage = screen === 'garage'; screen = sc;
   document.querySelectorAll('.mp section').forEach(x => x.hidden = x.dataset.s !== sc);
   if (sc === 'tracks') renderTracks();
   if (sc === 'home') { $('bDrive').textContent = started ? 'Weiter' : 'Fahren'; $('bRestart').hidden = !started; $('bQuit').hidden = !native; }
+  if (sc === 'garage' && !wasGarage) enterGarage();
+  if (sc === 'controls') renderControls();
+  camInit = false;
   const first = document.querySelector('.mp section:not([hidden]) button'); if (first && input.usingPad) first.focus();
 }
 function openMenu(sc = 'home') { paused = true; game.classList.add('paused'); $('menu').classList.add('open'); input.clear(); show(sc); }
-function closeMenu() { sound.init(); $('menu').classList.remove('open'); game.classList.remove('paused'); paused = false; started = true; camInit = false; camYaw = car.s.h; camera.clearViewOffset(); game.focus(); }
+function closeMenu() {
+  if (screen === 'garage') { leaveGarage(); screen = 'home'; }
+  sound.init(); $('menu').classList.remove('open'); game.classList.remove('paused'); paused = false; started = true; camInit = false; camYaw = car.s.h; camera.clearViewOffset(); game.focus();
+}
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { sound.init(); sound.blip('ui'); const g = b.dataset.go; g === 'drive' ? closeMenu() : show(g); }));
 $('gOpen').onclick = () => openMenu();
 $('bRestart').onclick = () => { doReset(); closeMenu(); };
 $('bQuit').onclick = () => native && native.quit();
-function updNow() { $('mNow').textContent = 'Auto: ' + models[cur].name + ' · Strecke: ' + track.def.name; }
+function updNow() { $('mNow').textContent = 'Auto: ' + models[cur].name + ' · Strecke: ' + track.def.name + ' · ' + fmtN(coins) + ' Münzen'; }
+// Reiter (Garage und Steuerung)
+document.querySelectorAll('.tabs').forEach(bar => bar.addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  bar.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  const sec = bar.closest('section'); sec.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+  if (sec.dataset.s === 'garage') { gTab = b.dataset.tab; if (gTab !== 'dyno') stopDyno(); renderGarage(); }
+  sound.blip('ui');
+}));
 
+// ---------- Garage ----------
+const gMsg = t => { $('gMsg').textContent = t || ''; };
+function enterGarage() { view = cur; showModel(view); renderGarage(); gMsg(''); }
+function leaveGarage() { stopDyno(); if (!owned.has(models[view].name)) view = cur; showModel(cur); }
+function showModel(i) { models.forEach((m, k) => m.root.visible = k === i); garage.fitCar(models[i]); syncPaintUI(); }
 function setCar(i) {
-  cur = Math.max(0, Math.min(models.length - 1, i)); const M = models[cur];
-  models.forEach((m, k) => m.root.visible = k === cur);
-  car.setStats(M.st);
-  const h = '#' + M.bodyMat.color.getHexString();
+  cur = Math.max(0, Math.min(models.length - 1, i)); view = cur; const M = models[cur];
+  showModel(cur); car.setStats(statsOf(M));
+  store.set('car', M.name); renderCars(); updNow();
+}
+function syncPaintUI() {
+  const M = models[view], h = '#' + M.bodyMat.color.getHexString();
   $('sw').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === h));
   $('mWing').disabled = !M.wing; $('mWing').textContent = M.wing ? 'Heckflügel: ' + (M.wing.visible ? 'an' : 'aus') : 'Kein Heckflügel';
-  store.set('car', M.name); renderCars(); updNow();
 }
 const bar = (lab, v) => `<span>${lab}</span><span class="bar"><i style="width:${Math.round(Math.max(0.05, Math.min(1, v)) * 100)}%"></i></span>`;
 function renderCars() {
   const el = $('clist'); el.innerHTML = '';
   models.forEach((m, k) => {
-    const b = document.createElement('button'); b.className = 'crd' + (k === cur ? ' on' : '');
-    const nm = document.createElement('span'); nm.textContent = m.name; const sb = document.createElement('small'); sb.textContent = m.sub;
-    const br = document.createElement('span'); br.className = 'bars'; br.innerHTML = bar('Leistung', m.st.pow / 1.6) + bar('Grip', (m.st.grip - 0.7) / 0.5) + bar('Gewicht', (m.st.mass - 0.5) / 0.7);
-    b.append(nm, sb, br); b.onclick = () => setCar(k); el.appendChild(b);
+    const have = owned.has(m.name), ts = statsOf(m);
+    const b = document.createElement('button'); b.className = 'crd' + (k === view ? ' on' : '') + (have ? '' : ' locked');
+    const nm = document.createElement('span'); nm.textContent = m.name + (k === cur ? '  ·  im Einsatz' : '');
+    const sb = document.createElement('small'); sb.textContent = m.sub + ' · ' + ratedHp(ts) + ' PS · ' + Math.round(1250 * ts.mass) + ' kg';
+    const br = document.createElement('span'); br.className = 'bars'; br.innerHTML = bar('Leistung', ts.pow / 2.4) + bar('Grip', (ts.grip - 0.7) / 0.7) + bar('Gewicht', (ts.mass - 0.5) / 0.7);
+    b.append(nm, sb, br);
+    if (!have) { const p = document.createElement('span'); p.className = 'price'; p.textContent = (k === view ? 'Antippen zum Kaufen · ' : 'Gesperrt · ') + fmtN(m.price) + ' Münzen'; b.append(p); }
+    b.onclick = () => {
+      if (k === view && !have) {
+        if (coins < m.price) { gMsg('Dir fehlen ' + fmtN(m.price - coins) + ' Münzen. Drifte, um mehr zu verdienen.'); sound.blip('fail'); return; }
+        addCoins(-m.price); owned.add(m.name); store.set('owned', [...owned]); sound.blip('lap'); gMsg(m.name + ' gekauft!'); setCar(k); return;
+      }
+      view = k; showModel(k); if (have) setCar(k); else { renderCars(); gMsg(m.name + ' ansehen. Nochmal antippen zum Kaufen.'); }
+    };
+    el.appendChild(b);
   });
 }
-function savePaint() { const M = models[cur]; paint[M.name] = { col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); }
+function specsHTML(ts, prev) {
+  const pk = curvePeaks(dynoCurve(ts)), kmh = Math.round(ts.top * 3.3);
+  const cell = (l, v, better) => `<div>${l}<b class="${better ? 'up' : ''}">${v}</b></div>`;
+  return cell('Leistung', pk.hp + ' PS') + cell('Drehmoment', pk.nm + ' Nm') + cell('Gewicht', Math.round(1250 * ts.mass) + ' kg') +
+    cell('Vmax ca.', kmh + ' km/h') + cell('Grip', Math.round(ts.grip * 100) + ' %') + cell('Lenkwinkel', '+' + ts.steerAdd + '°');
+}
+function renderTune() {
+  const M = models[view], up = upOf(M), ts = statsOf(M);
+  $('tSpecs').innerHTML = specsHTML(ts);
+  const el = $('plist'); el.innerHTML = '';
+  if (!owned.has(M.name)) { el.innerHTML = '<p class="mnote">Kauf das Auto zuerst, dann kannst du es tunen.</p>'; return; }
+  for (const p of PARTS) {
+    const lvl = up[p.id] || 0, row = document.createElement('div'); row.className = 'part';
+    const c = lvl < p.max ? partCost(p, lvl) : 0;
+    row.innerHTML = `<h5>${p.name}</h5><p>${p.desc}</p><div class="pips">${Array.from({ length: p.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>`;
+    const b = document.createElement('button');
+    if (lvl >= p.max) { b.textContent = 'MAX'; b.disabled = true; }
+    else { b.textContent = 'Stufe ' + (lvl + 1) + ' · ' + fmtN(c); if (coins < c) b.classList.add('poor'); }
+    b.onclick = () => {
+      if (coins < c) { gMsg('Dir fehlen ' + fmtN(c - coins) + ' Münzen.'); sound.blip('fail'); return; }
+      addCoins(-c); up[p.id] = lvl + 1; store.set('upgrades', upgrades); sound.blip('bank');
+      gMsg(p.name + ' auf Stufe ' + (lvl + 1) + ' eingebaut. Teste es auf dem Dyno!');
+      if (view === cur) car.setStats(statsOf(M)); renderGarage();
+    };
+    row.appendChild(b); el.appendChild(row);
+  }
+}
+function renderGarage() {
+  $('gCoins').textContent = fmtN(coins);
+  if (gTab === 'cars') renderCars(); else if (gTab === 'tune') renderTune(); else if (gTab === 'paint') syncPaintUI(); else if (gTab === 'dyno') renderDyno();
+}
+function savePaint() { const M = models[view]; paint[M.name] = { col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); }
 $('sw').innerHTML = COLORS.map(([h, n]) => `<button style="background:${h}" data-c="${h}" aria-label="${n}" title="${n}"></button>`).join('');
-$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; models[cur].bodyMat.color.set(b.dataset.c); $('sw').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); savePaint(); });
-$('mWing').onclick = () => { const M = models[cur]; if (!M.wing) return; M.wing.visible = !M.wing.visible; $('mWing').textContent = 'Heckflügel: ' + (M.wing.visible ? 'an' : 'aus'); savePaint(); };
+$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; models[view].bodyMat.color.set(b.dataset.c); syncPaintUI(); savePaint(); });
+$('mWing').onclick = () => { const M = models[view]; if (!M.wing) return; M.wing.visible = !M.wing.visible; syncPaintUI(); savePaint(); };
 
+// ---------- Dyno ----------
+const dyno = { on: false, t: 0, rpm: 0, curve: null, red: 7000, wheel: 0, ghost: {}, popT: 0 };
+function renderDyno() {
+  const M = models[view], ts = statsOf(M), curve = dynoCurve(ts), g = dyno.ghost[M.name];
+  if (!dyno.on) drawDyno(dynoCv, curve, g ? Infinity : 0, g);
+  const pk = curvePeaks(curve);
+  $('dRes').innerHTML = g ? specsHTML(ts) : `<div>Leistung<b>?</b></div><div>Drehmoment<b>?</b></div><div>Drehzahl<b>${ts.redline}</b></div>`;
+  if (g) $('dRes').innerHTML = `<div>Spitze<b>${pk.hp} PS</b>bei ${pk.hpRpm} U/min</div><div>Drehmoment<b>${pk.nm} Nm</b>bei ${pk.nmRpm} U/min</div><div>Begrenzer<b>${ts.redline}</b>U/min</div>`;
+  $('dRun').textContent = dyno.on ? 'Läuft …' : 'Dyno-Lauf starten';
+}
+$('dRun').onclick = () => {
+  const M = models[view]; if (dyno.on) return;
+  if (!owned.has(M.name)) { gMsg('Kauf das Auto zuerst.'); return; }
+  sound.init(); const ts = statsOf(M);
+  Object.assign(dyno, { on: true, t: 0, rpm: 900, curve: dynoCurve(ts), red: ts.redline, prevGhost: dyno.ghost[M.name] });
+  $('dRun').textContent = 'Läuft …'; gMsg('');
+};
+function stopDyno() { if (!dyno.on) return; dyno.on = false; dyno.wheel = 0; }
+function updateDyno(dt) {
+  const M = models[view];
+  if (dyno.on) {
+    dyno.t += dt; const T = dyno.t;
+    // 0-1 s Leerlauf, 1-6 s Volllast bis Begrenzer, dann Gas weg
+    if (T < 1) dyno.rpm = 900 + Math.sin(T * 30) * 30;
+    else if (T < 6) dyno.rpm = 1000 + (dyno.red - 1000) * Math.pow((T - 1) / 5, 1.1);
+    else dyno.rpm = Math.max(900, dyno.rpm - dt * 5000);
+    if (T >= 1 && T < 6) drawDyno(dynoCv, dyno.curve, dyno.rpm, dyno.prevGhost);
+    if (T >= 5.6 && T < 6.6 && Math.random() < dt * 14) { const ex = M.wheels.find(w => !w.front).piv.position.x - 0.6; spawnSmoke(GARAGE_POS.x + ex - 0.5, 0.45, GARAGE_POS.z + 0.4, -1.5, 0); sound.hit(3); }
+    if (T > 7.5) {
+      dyno.on = false; dyno.ghost[M.name] = dyno.curve; drawDyno(dynoCv, dyno.curve, Infinity, dyno.prevGhost);
+      const pk = curvePeaks(dyno.curve); gMsg('Ergebnis: ' + pk.hp + ' PS bei ' + pk.hpRpm + ' U/min, ' + pk.nm + ' Nm.'); sound.blip('bank'); renderDyno();
+    }
+    dyno.wheel = dyno.rpm / dyno.red * (T < 1 ? 0.1 : 1) * 70;
+  } else dyno.wheel = Math.max(0, dyno.wheel - dt * 40);
+  garage.update(dt, dyno.wheel);
+}
+
+// ---------- Strecken ----------
 const fmtT = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 function renderTracks() {
   const el = $('tlist'); el.innerHTML = '';
@@ -211,11 +337,57 @@ function syncUI() { for (const [id, k, vid, f] of sl) { $(id).value = car.P[k]; 
 for (const [id, k, vid, f] of sl) $(id).addEventListener('input', e => { car.P[k] = +e.target.value; $(vid).textContent = f(car.P[k]); store.set('tuning', car.P); });
 $('bDef').onclick = () => { Object.assign(car.P, DEF); syncUI(); store.set('tuning', car.P); };
 
+// ---------- Steuerung / Belegung ----------
+let capBtn = null, capTimer = 0;
+function startCapture(btn, kind, cb) {
+  if (capBtn) { capBtn.classList.remove('wait'); input.capture = null; }
+  capBtn = btn; btn.classList.add('wait'); btn.textContent = kind === 'key' ? 'Taste …' : kind === 'axis' ? 'Stick bewegen …' : 'Taste am Pad …';
+  clearTimeout(capTimer); capTimer = setTimeout(() => { input.capture = null; capBtn = null; renderControls(); }, 6000);
+  input.capture = { kind, cb: v => { clearTimeout(capTimer); capBtn = null; if (v != null) { cb(v); saveControls(); sound.blip('ui'); } renderControls(); } };
+}
+function renderControls() {
+  const cfg = input.cfg;
+  const kb = $('bindKeys'); kb.innerHTML = '';
+  for (const [a, label] of ACTIONS) {
+    const l = document.createElement('span'); l.textContent = label; kb.appendChild(l);
+    for (const slot of [0, 1]) {
+      const b = document.createElement('button'); b.textContent = keyName(cfg.keys[a][slot]);
+      b.onclick = () => startCapture(b, 'key', code => input.setKey(a, slot, code));
+      kb.appendChild(b);
+    }
+  }
+  const pd = $('bindPad'); pd.innerHTML = ''; pd.className = 'binds one';
+  const row = (label, text, onClick) => { const l = document.createElement('span'); l.textContent = label; const b = document.createElement('button'); b.textContent = text; b.onclick = () => onClick(b); pd.append(l, b); };
+  row('Lenkachse', 'Achse ' + cfg.axis, b => startCapture(b, 'axis', i => { cfg.axis = i; }));
+  for (const [a, label] of ACTIONS) { const v = cfg.pad[a]; row(label, v < 0 ? '–' : (PAD_NAMES[v] || 'Taste ' + v), b => startCapture(b, 'pad', i => input.setPad(a, i))); }
+  $('sDead').value = cfg.dead; $('vDead').textContent = Math.round(cfg.dead * 100) + ' %';
+  $('sCurve').value = cfg.curve; $('vCurve').textContent = cfg.curve.toFixed(2) + (cfg.curve < 1.15 ? ' (linear)' : '');
+  $('sRum').value = cfg.rumble ? cfg.rumbleStr : 0; $('vRum').textContent = cfg.rumble ? Math.round(cfg.rumbleStr * 100) + ' %' : 'aus';
+  $('pInv').textContent = 'Lenkachse umkehren: ' + (cfg.invert ? 'an' : 'aus');
+  $('tTilt').textContent = 'Neigungssteuerung: ' + (cfg.tilt ? 'an' : 'aus');
+  $('sTiltS').value = cfg.tiltSens; $('vTiltS').textContent = Math.round(cfg.tiltSens * 100) + ' %';
+  $('sTbs').value = cfg.touchSize; $('vTbs').textContent = Math.round(cfg.touchSize * 100) + ' %';
+  updPadStat();
+}
+function updPadStat() { const el = $('padStat'), n = input.padName; el.classList.toggle('ok', !!n); el.textContent = n ? 'Verbunden: ' + n.replace(/\(.*?\)/g, '').trim().slice(0, 60) : 'Kein Controller erkannt. Drück eine Taste am Controller.'; }
+addEventListener('gamepadconnected', () => setTimeout(updPadStat, 50)); addEventListener('gamepaddisconnected', () => setTimeout(updPadStat, 50));
+const cfgSlider = (id, fn) => $(id).addEventListener('input', e => { fn(+e.target.value); saveControls(); renderControls(); });
+cfgSlider('sDead', v => input.cfg.dead = v);
+cfgSlider('sCurve', v => input.cfg.curve = v);
+cfgSlider('sRum', v => { input.cfg.rumble = v > 0; if (v > 0) input.cfg.rumbleStr = v; });
+cfgSlider('sTiltS', v => input.cfg.tiltSens = v);
+cfgSlider('sTbs', v => { input.cfg.touchSize = v; input.rebuild(); });
+$('pInv').onclick = () => { input.cfg.invert = !input.cfg.invert; saveControls(); renderControls(); };
+$('pRumTest').onclick = () => { input.usingPad = true; input.rumble(0.8, 0.5, 400); };
+$('tTilt').onclick = async () => { await input.enableTilt(!input.cfg.tilt); saveControls(); renderControls(); };
+$('kbReset').onclick = () => { input.reset('keys'); saveControls(); renderControls(); };
+$('padReset').onclick = () => { input.reset('pad'); saveControls(); renderControls(); };
+
 // ---------- HUD ----------
-const GEARS = [11, 19, 27, 35, 44, 62];
 function gearRpm() {
-  const spd = car.speed, c = car.s; let g = 0; while (g < GEARS.length - 1 && spd > GEARS[g]) g++;
-  const lo = g ? GEARS[g - 1] : 0; let rpm = 0.15 + 0.85 * Math.min(1, (spd - lo) / (GEARS[g] - lo));
+  const spd = car.speed, c = car.s, f = car.top / 62, G = [11, 19, 27, 35, 44, 62].map(v => v * f);
+  let g = 0; while (g < G.length - 1 && spd > G[g]) g++;
+  const lo = g ? G[g - 1] : 0; let rpm = 0.15 + 0.85 * Math.min(1, (spd - lo) / (G[g] - lo));
   if (c.spin || c.drift) rpm = Math.max(rpm, input.K.gas ? 0.9 : rpm); if (spd < 0.5) rpm = input.K.gas ? 0.6 : 0.12;
   return [c.u < -0.5 ? 'R' : g + 1, rpm];
 }
@@ -226,12 +398,12 @@ function hud(dt) {
   $('hSpd').textContent = Math.round(spd * 3.6); $('hAng').textContent = Math.round(beta) + '°'; $('hGear').textContent = gear;
   if (hudT <= 0) {
     hudT = 0.1;
-    $('hPts').textContent = score.pts.toLocaleString('de-DE'); $('hBest').textContent = score.best.toLocaleString('de-DE');
+    $('hPts').textContent = fmtN(score.pts); $('hBest').textContent = fmtN(score.best); $('hCoins').textContent = fmtN(coins);
     $('hLap').textContent = fmtT(score.lapT); const lb = lapBest[track.def.id]; $('hBestLap').textContent = lb ? fmtT(lb) : '–';
   }
   const cb = $('combo');
-  if (score.combo > 0) { cb.style.opacity = 1; $('cVal').textContent = Math.round(score.combo).toLocaleString('de-DE'); $('cMul').textContent = 'x' + score.mult.toFixed(1); }
-  else if (score.flashT > 0) { cb.style.opacity = 1; $('cVal').textContent = score.flash; $('cMul').textContent = ''; }
+  if (score.combo > 0) { cb.style.opacity = 1; $('cVal').textContent = fmtN(score.combo); $('cMul').textContent = 'x' + score.mult.toFixed(1); }
+  else if (score.flashT > 0) { cb.style.opacity = 1; $('cVal').textContent = score.flash; $('cMul').textContent = score.flashSub || ''; }
   else cb.style.opacity = 0;
 }
 
@@ -239,8 +411,16 @@ function hud(dt) {
 function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(game);
 let wAng = 0;
-function syncCar(dt) {
-  const c = car.s, M = models[cur];
+function syncCar(dt, inGarage) {
+  const c = car.s, M = models[inGarage ? view : cur];
+  if (inGarage) {
+    carGroup.position.copy(GARAGE_POS); carGroup.rotation.y = 0;
+    M.body.rotation.x = 0; M.body.rotation.z = dyno.on && dyno.t > 1 && dyno.t < 6 ? 0.012 : 0; // Heck geht unter Last leicht runter
+    wAng -= dyno.wheel * dt * 0.35;
+    for (const w of M.wheels) { if (w.front) { w.piv.rotation.y = 0; w.spin.rotation.z = 0; } else w.spin.rotation.z = wAng / w.r; }
+    tailMat.color.set(0x8a1612);
+    return;
+  }
   carGroup.position.set(c.x, 0, c.y); carGroup.rotation.y = -c.h;
   M.body.rotation.x = Math.max(-0.07, Math.min(0.07, -c.ay * 0.006));
   M.body.rotation.z = Math.max(-0.04, Math.min(0.04, c.ax * 0.004));
@@ -249,8 +429,8 @@ function syncCar(dt) {
   tailMat.color.set(input.K.brake > 0.05 ? 0xff3b30 : 0x8a1612);
 }
 function focusMove(d) {
-  const els = [...document.querySelectorAll(editor.isOpen ? '#editor button, #editor input' : '.mp section:not([hidden]) button:not([disabled]), .mp section:not([hidden]) input')];
-  if (!els.length) return; let i = els.indexOf(document.activeElement); i = i < 0 ? 0 : (i + d + els.length) % els.length; els[i].focus();
+  const els = [...document.querySelectorAll(editor.isOpen ? '#editor button, #editor input' : '.mp section:not([hidden]) button:not([disabled]), .mp section:not([hidden]) input')].filter(e => e.offsetParent);
+  if (!els.length) return; let i = els.indexOf(document.activeElement); i = i < 0 ? 0 : (i + d + els.length) % els.length; els[i].focus(); els[i].scrollIntoView({ block: 'nearest' });
 }
 function handleActions() {
   for (const a of input.actions.splice(0)) {
@@ -260,33 +440,44 @@ function handleActions() {
       if (a === 'menu' || a === 'back') { const back = document.querySelector('.mp section:not([hidden]) .back'); if (back) back.click(); else if (started) closeMenu(); }
       else if (a === 'enter' && document.activeElement === game) closeMenu();
       else if (a === 'up') focusMove(-1); else if (a === 'down') focusMove(1);
-      else if (a === 'ok') { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && el.closest('#menu')) el.click(); else closeMenu(); }
+      else if (a === 'leftNav' || a === 'rightNav') { const el = document.activeElement; if (el && el.type === 'range') { el.value = +el.value + (a === 'rightNav' ? 1 : -1) * +el.step; el.dispatchEvent(new Event('input')); } }
+      else if (a === 'ok') { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && el.closest('#menu')) el.click(); else if (screen === 'home') closeMenu(); }
       continue;
     }
     if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam();
   }
 }
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, rumT = 0;
 const H = 1 / 120;
 function loop(t) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   const K = input.poll(); handleActions();
   if (editor.isOpen) { sound.update(0, 0, 0, false); return; }
+  const inGarage = paused && screen === 'garage';
   if (!paused) {
     acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
     score.update(dt, car, track);
-    if (car.s.wall) { sound.hit(car.s.wall); shake = Math.min(0.6, car.s.wall * 0.05); }
+    if (car.s.wall) { sound.hit(car.s.wall); shake = Math.min(0.6, car.s.wall * 0.05); input.rumble(Math.min(1, car.s.wall / 10), 0.6, 180); }
+    rumT -= dt; if (car.s.slide > 0.2 && rumT <= 0) { input.rumble(0, car.s.slide * 0.35, 90); rumT = 0.08; }
     for (const ev of score.events.splice(0)) {
-      sound.blip(ev);
-      if (ev === 'bank') store.set('best', score.best);
-      if (ev === 'lap') { const id = track.def.id; if (!lapBest[id] || score.lastLap < lapBest[id]) { lapBest[id] = score.lastLap; store.set('laps', lapBest); score.flash = 'Neue Bestzeit ' + fmtT(score.lastLap); } else score.flash = 'Runde ' + fmtT(score.lastLap); score.flashT = 2; }
+      sound.blip(ev); score.flashSub = '';
+      if (ev === 'bank') { store.set('best', score.best); const g = Math.max(1, Math.round(score.lastGain / 10)); addCoins(g); score.flashSub = '+' + fmtN(g) + ' Münzen'; }
+      if (ev === 'lap') {
+        const id = track.def.id; let bonus = 100;
+        if (!lapBest[id] || score.lastLap < lapBest[id]) { lapBest[id] = score.lastLap; store.set('laps', lapBest); score.flash = 'Neue Bestzeit ' + fmtT(score.lastLap); bonus += 250; } else score.flash = 'Runde ' + fmtT(score.lastLap);
+        addCoins(bonus); score.flashSub = '+' + bonus + ' Münzen'; score.flashT = 2;
+      }
     }
   }
-  const [, rpm] = gearRpm();
-  sound.update(rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused);
-  effects(dt); syncCar(paused ? 0 : dt);
-  if (paused) menuCam(dt); else updateCam(dt);
+  if (inGarage) {
+    updateDyno(dt);
+    sound.update(dyno.on ? dyno.rpm / 8600 : 0.1, dyno.on && dyno.t > 1 && dyno.t < 6 ? 1 : 0, 0, dyno.on);
+  } else { const [, rpm] = gearRpm(); sound.update(rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused); }
+  effects(dt); syncCar(paused ? (inGarage ? dt : 0) : dt, inGarage);
+  if (inGarage) menuCam(dt, GARAGE_POS.x, GARAGE_POS.z, true);
+  else if (paused) menuCam(dt, car.s.x, car.s.y, false);
+  else updateCam(dt);
   if (!paused) { hud(dt); drawMinimap(); }
   renderer.render(scene, camera);
 }
@@ -295,8 +486,8 @@ function loop(t) {
 {
   const sel = store.get('trackSel', 'p1');
   selectTrack(allTracks().find(t => t.id === sel) || PRESETS[0]);
-  const n = store.get('car', null); const i = models.findIndex(x => x.name === n); setCar(i >= 0 ? i : 0);
-  syncUI(); applyGfx(); applyOutlines(); applyCam();
+  const n = store.get('car', null); let i = models.findIndex(x => x.name === n && owned.has(x.name)); setCar(i >= 0 ? i : 0);
+  syncUI(); applyGfx(); applyOutlines(); applyCam(); $('gCoins').textContent = fmtN(coins);
   game.classList.add('paused'); show('home');
   game.addEventListener('pointerdown', () => sound.init(), { once: true });
   $('msg').remove();

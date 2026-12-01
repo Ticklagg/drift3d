@@ -6,11 +6,11 @@ export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'R
 
 // st: pow = Leistung, grip = Reifen, mass = Gewicht (Faktoren)
 export const CARS = [
-  { name: 'Kumo 86', sub: 'Leichter Hatchback, verzeiht viel', col: '#f4f2ec', two: '#17181c', len: 4.15, wid: 1.66, cab: [-0.3, 2.05, 0.52], hatch: 1, pop: 1, wing: 0, flare: 0, wr: 0.33, st: { pow: 0.85, grip: 1.0, mass: 0.88 } },
-  { name: 'Tora S', sub: 'Ausgewogenes Coupé für Einsteiger', col: '#e0322b', len: 4.45, wid: 1.72, cab: [-0.35, 1.9, 0.5], hatch: 0, pop: 1, wing: 1, flare: 0.3, wr: 0.35, st: { pow: 1.05, grip: 1.0, mass: 1 } },
-  { name: 'Kitsune RX', sub: 'Flach, leicht, dreht gern', col: '#1f6fe0', len: 4.3, wid: 1.76, cab: [-0.2, 1.7, 0.42], hatch: 1, pop: 1, wing: 1, flare: 0.5, wr: 0.35, st: { pow: 1.2, grip: 1.04, mass: 0.92 } },
-  { name: 'Yama GT', sub: 'Breitbau mit viel Leistung', col: '#ffd400', len: 4.6, wid: 1.86, cab: [-0.45, 1.85, 0.48], hatch: 0, pop: 0, wing: 2, flare: 1, wr: 0.37, st: { pow: 1.5, grip: 1.12, mass: 1.12 } },
-  { name: 'Kei Pickup', sub: 'Klein, langsam, sehr lustig quer', col: '#ff7ab8', len: 3.4, wid: 1.48, cab: [0.72, 1.3, 0.72], truck: 1, pop: 0, wing: 0, flare: 0, wr: 0.3, st: { pow: 0.65, grip: 0.9, mass: 0.72 } }
+  { name: 'Kumo 86', price: 0, sub: 'Leichter Hatchback, verzeiht viel', col: '#f4f2ec', two: '#17181c', len: 4.15, wid: 1.66, cab: [-0.3, 2.05, 0.52], hatch: 1, pop: 1, wing: 0, flare: 0, wr: 0.33, st: { pow: 0.85, grip: 1.0, mass: 0.88 } },
+  { name: 'Tora S', price: 0, sub: 'Ausgewogenes Coupé für Einsteiger', col: '#e0322b', len: 4.45, wid: 1.72, cab: [-0.35, 1.9, 0.5], hatch: 0, pop: 1, wing: 1, flare: 0.3, wr: 0.35, st: { pow: 1.05, grip: 1.0, mass: 1 } },
+  { name: 'Kitsune RX', price: 3000, sub: 'Flach, leicht, dreht gern', col: '#1f6fe0', len: 4.3, wid: 1.76, cab: [-0.2, 1.7, 0.42], hatch: 1, pop: 1, wing: 1, flare: 0.5, wr: 0.35, st: { pow: 1.2, grip: 1.04, mass: 0.92 } },
+  { name: 'Yama GT', price: 8000, sub: 'Breitbau mit viel Leistung', col: '#ffd400', len: 4.6, wid: 1.86, cab: [-0.45, 1.85, 0.48], hatch: 0, pop: 0, wing: 2, flare: 1, wr: 0.37, st: { pow: 1.5, grip: 1.12, mass: 1.12 } },
+  { name: 'Kei Pickup', price: 1500, sub: 'Klein, langsam, sehr lustig quer', col: '#ff7ab8', len: 3.4, wid: 1.48, cab: [0.72, 1.3, 0.72], truck: 1, pop: 0, wing: 0, flare: 0, wr: 0.3, st: { pow: 0.65, grip: 0.9, mass: 0.72 } }
 ];
 
 const darkMat = toon(0x16181d), glass = toon(0x22303f, 0.6), rimMat = toon(0xc9ced6), tireMat = toon(0x111214);
@@ -64,5 +64,5 @@ export function buildCar(sp) {
     wheels.push({ piv, spin, front, r: sp.wr });
   }
   root.visible = false;
-  return { name: sp.name, sub: sp.sub, root, body, wheels, bodyMat: bm, wing: sp.wing ? wingG : null, st: sp.st, defCol: sp.col };
+  return { name: sp.name, sub: sp.sub, root, body, wheels, bodyMat: bm, wing: sp.wing ? wingG : null, st: sp.st, defCol: sp.col, price: sp.price || 0, sp };
 }
