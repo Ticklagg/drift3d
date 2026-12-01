@@ -10,6 +10,7 @@ import { Sound } from './audio.js';
 import { createEditor } from './editor.js';
 import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno } from './tuning.js';
 import { createGarage, GARAGE_POS } from './garage.js';
+import { WIND } from './trees.js';
 
 const $ = id => document.getElementById(id);
 const game = $('game');
@@ -484,6 +485,7 @@ function loop(t) {
   // Tageszeit sanft überblenden
   if (todCur !== settings.tod) { todCur += Math.sign(settings.tod - todCur) * Math.min(Math.abs(settings.tod - todCur), dt * 0.6); }
   world.applyTime(todCur, TG);
+  WIND.value = t / 1000;
   world.updateLamps(TG, car.s.x, car.s.y);
   headL.intensity = world.lampAmt * 900;
   effects(dt); syncCar(paused ? (inGarage ? dt : 0) : dt, inGarage);

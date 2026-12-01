@@ -1,6 +1,7 @@
 // 3D-Welt: Himmel, Tageszeit, Boden, Berge, Strecke mit Laternen
 import * as THREE from 'three';
 import { noiseTex, canvasTex } from './gfx.js';
+import { addForest, folMat, trunkMat } from './trees.js';
 
 // ---------- Tageszeit: 0 = Tag, 0.5 = Abend, 1 = Nacht ----------
 const KEYS = [
@@ -99,7 +100,7 @@ export function createWorld(scene) {
 const vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const gravelMat = new THREE.MeshLambertMaterial({ map: noiseTex('#c4b38a', 0.5, 5000, 1), side: THREE.DoubleSide });
 gravelMat.map.repeat.set(1, 1);
-const SHARED = new Set([vc, gravelMat]);
+const SHARED = new Set([vc, gravelMat, folMat, trunkMat]);
 const glowTex = canvasTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,230,180,0.6)'); g.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
 const poolTex = canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,150,0.9)'); g.addColorStop(0.5, 'rgba(255,190,110,0.35)'); g.addColorStop(1, 'rgba(255,170,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
 
@@ -149,7 +150,7 @@ function strip(tr, o1, o2, y1, y2, col, mat, grp, uLen = 10) {
 }
 
 export function buildTrack(scene, tr, old, world) {
-  if (old) { scene.remove(old); old.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && !SHARED.has(o.material)) [].concat(o.material).forEach(m => { if (m.map && m.map !== glowTex && m.map !== poolTex) m.map.dispose(); m.dispose(); }); }); }
+  if (old) { scene.remove(old); old.traverse(o => { if (o.geometry && !o.userData.keepGeo) o.geometry.dispose(); if (o.material && !SHARED.has(o.material)) [].concat(o.material).forEach(m => { if (m.map && m.map !== glowTex && m.map !== poolTex) m.map.dispose(); m.dispose(); }); }); }
   const TG = new THREE.Group(); scene.add(TG);
   const { T, N, NRM, TW, WALL, bb } = tr, hw = TW / 2;
   // Fahrbahn
@@ -226,22 +227,14 @@ export function buildTrack(scene, tr, old, world) {
     pools.visible = false; pools.renderOrder = 2; TG.add(pools);
     Object.assign(TG.userData, { heads, lampMat, halo, pools });
   }
-  // Bäume
+  // Bäume im Low-Poly-Stil (siehe trees.js)
   {
-    const pos = []; let tries = 0;
-    while (pos.length < 300 && tries++ < 7000) {
-      const x = bb[0] - 100 + Math.random() * (bb[2] - bb[0] + 200), z = bb[1] - 100 + Math.random() * (bb[3] - bb[1] + 200);
-      if (tr.nearest(x, z).d > WALL + 6) pos.push([x, z, 0.7 + Math.random() * 0.8]);
+    const spots = []; let tries = 0;
+    while (spots.length < 340 && tries++ < 8000) {
+      const x = bb[0] - 110 + Math.random() * (bb[2] - bb[0] + 220), z = bb[1] - 110 + Math.random() * (bb[3] - bb[1] + 220);
+      if (tr.nearest(x, z).d > WALL + 6) spots.push([x, z]);
     }
-    const fol = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 7, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), pos.length);
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), pos.length);
-    const d = new THREE.Object3D(), C = new THREE.Color();
-    pos.forEach(([x, z, s], k) => {
-      d.scale.set(s, s, s); d.rotation.y = Math.random() * 6; d.position.set(x, (2.4 + 3.5) * s, z); d.updateMatrix(); fol.setMatrixAt(k, d.matrix);
-      fol.setColorAt(k, C.setHSL(0.3 + Math.random() * 0.06, 0.45, 0.22 + Math.random() * 0.1));
-      d.position.y = 1.2 * s; d.updateMatrix(); trunk.setMatrixAt(k, d.matrix);
-    });
-    fol.castShadow = trunk.castShadow = true; TG.add(fol, trunk);
+    addForest(TG, spots, Math.round(tr.length));
   }
   // Start-Portal, Zielflagge, Tribüne
   {
