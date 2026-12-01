@@ -32,7 +32,8 @@ const garage = createGarage(scene, dynoCv);
 // ---------- Zustand ----------
 let custom = store.get('tracks', []);
 const allTracks = () => PRESETS.concat(custom);
-const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam: 0 }, store.get('settings', {}));
+const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam: 0, tod: 0 }, store.get('settings', {}));
+let todCur = settings.tod;
 const lapBest = store.get('laps', {});
 let coins = store.get('coins', 500);
 const owned = new Set(store.get('owned', CARS.filter(c => !c.price).map(c => c.name)));
@@ -48,6 +49,9 @@ function addCoins(n) { coins += n; store.set('coins', coins); $('gCoins').textCo
 
 // ---------- Autos ----------
 const carGroup = new THREE.Group(); scene.add(carGroup);
+// Scheinwerfer (nachts an)
+const headL = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.55, 1.2); headL.position.set(2.0, 0.85, 0);
+headL.target.position.set(22, 0, 0); carGroup.add(headL, headL.target);
 const paint = store.get('paint', {});
 const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); if (paint[M.name]) { M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; } return M; });
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
@@ -324,6 +328,9 @@ function applyGfx() {
 }
 function applyOutlines() { outlines.forEach(o => o.visible = settings.outlines); $('mOut').textContent = 'Konturen: ' + (settings.outlines ? 'an' : 'aus'); }
 function applyCam() { $('mCam').textContent = 'Kamera: ' + CAMS[settings.cam][0]; }
+const TODS = [[0, 'Tag'], [0.5, 'Abend'], [1, 'Nacht']];
+function applyTod() { $('mTod').textContent = 'Tageszeit: ' + (TODS.find(t => t[0] === settings.tod) || TODS[0])[1]; }
+$('mTod').onclick = () => { const i = TODS.findIndex(t => t[0] === settings.tod); settings.tod = TODS[(i + 1) % TODS.length][0]; applyTod(); saveSettings(); };
 $('mGfx').onclick = () => { settings.gfxHi = !settings.gfxHi; applyGfx(); saveSettings(); };
 $('mOut').onclick = () => { settings.outlines = !settings.outlines; applyOutlines(); saveSettings(); };
 function nextCam() { settings.cam = (settings.cam + 1) % CAMS.length; camInit = false; applyCam(); saveSettings(); }
@@ -426,7 +433,7 @@ function syncCar(dt, inGarage) {
   M.body.rotation.z = Math.max(-0.04, Math.min(0.04, c.ax * 0.004));
   wAng -= c.u * dt;
   for (const w of M.wheels) { if (w.front) w.piv.rotation.y = -c.st; w.spin.rotation.z = (w.front || !c.spin) ? wAng / w.r : (w.spin.rotation.z - dt * 40); }
-  tailMat.color.set(input.K.brake > 0.05 ? 0xff3b30 : 0x8a1612);
+  tailMat.color.set(input.K.brake > 0.05 ? 0xff3b30 : (world.lampAmt > 0.3 ? 0xd0261e : 0x8a1612));
 }
 function focusMove(d) {
   const els = [...document.querySelectorAll(editor.isOpen ? '#editor button, #editor input' : '.mp section:not([hidden]) button:not([disabled]), .mp section:not([hidden]) input')].filter(e => e.offsetParent);
@@ -474,6 +481,11 @@ function loop(t) {
     updateDyno(dt);
     sound.update(dyno.on ? dyno.rpm / 8600 : 0.1, dyno.on && dyno.t > 1 && dyno.t < 6 ? 1 : 0, 0, dyno.on);
   } else { const [, rpm] = gearRpm(); sound.update(rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused); }
+  // Tageszeit sanft überblenden
+  if (todCur !== settings.tod) { todCur += Math.sign(settings.tod - todCur) * Math.min(Math.abs(settings.tod - todCur), dt * 0.6); }
+  world.applyTime(todCur, TG);
+  world.updateLamps(TG, car.s.x, car.s.y);
+  headL.intensity = world.lampAmt * 900;
   effects(dt); syncCar(paused ? (inGarage ? dt : 0) : dt, inGarage);
   if (inGarage) menuCam(dt, GARAGE_POS.x, GARAGE_POS.z, true);
   else if (paused) menuCam(dt, car.s.x, car.s.y, false);
@@ -487,7 +499,7 @@ function loop(t) {
   const sel = store.get('trackSel', 'p1');
   selectTrack(allTracks().find(t => t.id === sel) || PRESETS[0]);
   const n = store.get('car', null); let i = models.findIndex(x => x.name === n && owned.has(x.name)); setCar(i >= 0 ? i : 0);
-  syncUI(); applyGfx(); applyOutlines(); applyCam(); $('gCoins').textContent = fmtN(coins);
+  syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins);
   game.classList.add('paused'); show('home');
   game.addEventListener('pointerdown', () => sound.init(), { once: true });
   $('msg').remove();
