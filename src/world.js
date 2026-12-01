@@ -69,7 +69,7 @@ export function createWorld(scene) {
     const gk = lerp(1, 0.75, U.night.value); terrainMat.color.setScalar(gk); vergeMat.color.setScalar(gk);
     if (TG && TG.userData.lampMat) {
       const a = e.lamps, L = TG.userData;
-      L.lampMat.color.setRGB(lerp(0.55, 1, a), lerp(0.55, 0.88, a), lerp(0.55, 0.62, a));
+      L.lampMat.color.setRGB(lerp(0.55, 6, a), lerp(0.55, 5, a), lerp(0.55, 3.4, a)); // über 1 = glüht im Bloom
       L.halo.material.opacity = a * 0.9; L.halo.visible = a > 0.01;
       L.pools.material.opacity = a * 0.85; L.pools.visible = a > 0.01;
     }

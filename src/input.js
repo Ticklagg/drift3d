@@ -1,5 +1,6 @@
 // Eingabe: Tastatur, Touch (Buttons oder Neigen) und Gamepad, frei belegbar
 export const ACTIONS = [['gas', 'Gas'], ['brake', 'Bremse / Rückwärts'], ['left', 'Links lenken'], ['right', 'Rechts lenken'], ['hb', 'Handbremse'], ['cam', 'Kamera'], ['lights', 'Licht an/aus'], ['reset', 'Neustart'], ['menu', 'Pause / Menü']];
+export const PAD_ENABLED = false; // auf true setzen, um Controller wieder zu erlauben
 const HOLD = new Set(['gas', 'brake', 'left', 'right', 'hb']);
 export const DEF_CFG = {
   keys: { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], hb: ['Space', ''], cam: ['KeyC', ''], lights: ['KeyL', ''], reset: ['KeyR', ''], menu: ['Escape', 'KeyP'] },
@@ -96,7 +97,7 @@ export class Input {
     const k = this.keys, t = this.touch, cfg = this.cfg;
     let steer = (k.right || t.right) - (k.left || t.left), gas = k.gas || t.gas, brake = k.brake || t.brake, hb = k.hb || t.hb, analog = false;
     if (cfg.tilt && Math.abs(this.tiltVal) > Math.abs(steer)) { steer = Math.abs(this.tiltVal) < 0.06 ? 0 : this.tiltVal; analog = true; }
-    const p = this.pad();
+    const p = PAD_ENABLED ? this.pad() : null; // Controller vorerst abgeschaltet
     if (p) {
       this.padName = p.id;
       const val = i => i >= 0 && p.buttons[i] ? p.buttons[i].value : 0, pressed = i => i >= 0 && p.buttons[i] && p.buttons[i].pressed;

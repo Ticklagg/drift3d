@@ -8,8 +8,10 @@ export class Drivetrain {
   reset() { this.gear = 1; this.rpm = this.idle; this.shiftT = 0; this.events = []; this.rev = false; }
   rpmAt(v, g) { const r = g < 0 ? this.box.reverse : this.box.ratios[g - 1]; return Math.abs(v) / this.box.wheelR * r * this.box.final * 60 / TAU; }
   update(dt, car, K) {
-    const c = car.s, gas = K.gas, n = this.box.ratios.length;
-    this.rev = c.u < -0.4 || (car.speed < 0.6 && K.brake > 0.3 && !gas);
+    const c = car.s, n = this.box.ratios.length;
+    this.rev = c.u < -0.4 || (car.speed < 0.6 && K.brake > 0.3 && !K.gas);
+    // Im Rückwärtsgang ist die Bremstaste das Gaspedal
+    const gas = this.rev ? K.brake : K.gas; this.throttle = gas;
     // Radgeschwindigkeit hinten: beim Durchdrehen/Driften schneller als das Auto
     let wv = Math.max(0, c.u);
     if (c.spin) wv = wv * 1.35 + 4; else if (c.drift) wv *= 1 + 0.08 + 0.25 * gas;

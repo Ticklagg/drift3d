@@ -135,6 +135,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .trow{display:flex;gap:4px}.trow .crd{flex:1}
 .tdel{width:44px;border:0;background:#ffffff0a;color:var(--dim);font:16px var(--mono);cursor:pointer}
 .tdel:hover{background:var(--red);color:#fff}
+.tdel.sure{width:auto;padding:0 10px;background:var(--red);color:#fff;font:600 13px var(--font);text-transform:uppercase}
 
 .mrow{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .mrow button{flex:1;min-height:44px;border:1px solid #ffffff2e;background:transparent;color:#e9e7df;font:600 15px var(--font);text-transform:uppercase;letter-spacing:.05em;cursor:pointer;white-space:nowrap;padding:0 12px}
@@ -153,6 +154,7 @@ input[type=range]::-moz-range-progress{height:4px;background:var(--acc)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:22px;margin-top:-9px;background:var(--acc);border:0;clip-path:polygon(30% 0,100% 0,70% 100%,0 100%)}
 input[type=range]::-moz-range-thumb{width:14px;height:22px;background:var(--acc);border:0;border-radius:0}
 input[type=range]:focus{outline:1px dashed var(--acc)}
+label small.hint{display:block;font:11px var(--mono);text-transform:none;letter-spacing:0;color:var(--dim);margin-top:-2px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:15px}
 .keys dd{margin:0}
 kbd{font:12px var(--mono);background:#ffffff14;border:1px solid #ffffff33;padding:1px 6px;white-space:nowrap}

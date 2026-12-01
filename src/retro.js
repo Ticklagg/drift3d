@@ -12,7 +12,7 @@ export function retroTextures(root) {
     for (const m of [].concat(o.material)) {
       if (!m) continue;
       for (const key of ['map', 'emissiveMap']) {
-        const t = m[key]; if (!t || done.has(t)) continue; done.add(t);
+        const t = m[key]; if (!t || done.has(t) || t.userData.smooth) continue; done.add(t);
         const img = t.image;
         if (img && img.width && (img instanceof HTMLCanvasElement || img instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap))) {
           const ratio = Math.max(img.width, img.height) / Math.min(img.width, img.height);

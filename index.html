@@ -62,7 +62,7 @@
       <section data-s="garage" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="02 / Garage">Garage</h3><span class="coins" id="gCoins" hidden>0</span></div>
         <div class="tabs" role="tablist">
-          <button data-tab="cars" class="on">Autos</button><button data-tab="tune">Tuning</button><button data-tab="paint">Lack</button><button data-tab="dyno">Dyno</button>
+          <button data-tab="cars" class="on">Autos</button><button data-tab="tune">Teile</button><button data-tab="setup">Setup</button><button data-tab="paint">Lack</button><button data-tab="dyno">Dyno</button>
         </div>
         <div data-pane="cars"><div class="clist" id="clist"></div></div>
         <div data-pane="tune" hidden>
@@ -71,7 +71,12 @@
         </div>
         <div data-pane="paint" hidden>
           <h4>Lackierung</h4><div class="sw" id="sw"></div>
-          <div class="mrow"><button id="mWing">Heckflügel: an</button></div>
+          <div class="mrow"><button id="mWing">Heckflügel: an</button><button id="mLip">Frontlippe: Orange</button></div>
+        </div>
+        <div data-pane="setup" hidden>
+          <p class="mnote" style="margin-top:0">Fahrwerk einstellen. Änderungen wirken sofort beim nächsten Fahren.</p>
+          <div id="setupList"></div>
+          <div class="mrow"><button id="setupReset">Werkseinstellung</button></div>
         </div>
         <div data-pane="dyno" hidden>
           <canvas id="dyno" width="720" height="420"></canvas>
@@ -86,8 +91,8 @@
       <section data-s="tracks" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="03 / Strecken">Strecken</h3></div>
         <div class="clist" id="tlist"></div>
-        <button class="big" id="tNew">Neue Strecke bauen</button>
-        <button class="big" id="tEdit">Gewählte Strecke bearbeiten</button>
+        <button class="big" id="tNew" hidden>Neue Strecke bauen</button>
+        <button class="big" id="tEdit" hidden>Gewählte Strecke bearbeiten</button>
         <button class="big go" data-go="drive">Fahren</button>
       </section>
 
@@ -100,7 +105,6 @@
         <h4>Fahrwerk</h4>
         <label>Reifengrip <span id="vGrip"></span><input type="range" id="sGrip" min="0.6" max="1.6" step="0.05"></label>
         <label>Motorleistung <span id="vPow"></span><input type="range" id="sPow" min="0.5" max="2" step="0.05"></label>
-        <label>Lenkeinschlag <span id="vSteer"></span><input type="range" id="sSteer" min="20" max="65" step="1"></label>
         <label>Grip hinten <span id="vRear"></span><input type="range" id="sRear" min="0.7" max="1.2" step="0.01"></label>
         <label>Gegenlenk-Hilfe <span id="vAs"></span><input type="range" id="sAs" min="0" max="1" step="0.05"></label>
         <div class="mrow"><button id="bDef">Standardwerte</button></div>
@@ -109,7 +113,7 @@
       <section data-s="controls" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="05 / Steuerung">Steuerung</h3></div>
         <div class="tabs" role="tablist">
-          <button data-tab="kb" class="on">Tastatur</button><button data-tab="pad">Controller</button><button data-tab="touch">Touch</button><button data-tab="tips">Tipps</button>
+          <button data-tab="kb" class="on">Tastatur</button><button data-tab="pad" hidden>Controller</button><button data-tab="touch">Touch</button><button data-tab="tips">Tipps</button>
         </div>
         <div data-pane="kb">
           <div class="binds" id="bindKeys"></div>

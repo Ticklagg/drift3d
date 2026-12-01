@@ -1,7 +1,12 @@
 // Drift 3D – Einstiegspunkt: verbindet Welt, Physik, Eingabe, Sound, Garage und Menü
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PRESETS, Track, store } from './track.js';
-import { Car, Score, DEF, WHEELBASE } from './physics.js';
+import { Car, Score, DEF, WHEELBASE, SETUP_DEF, SETUP_INFO } from './physics.js';
 import { createWorld, buildTrack } from './world.js';
 import { CARS, COLORS, buildCar, tailMat, loadCarModel } from './cars.js';
 import { outlines } from './gfx.js';
@@ -24,11 +29,25 @@ const fmtN = n => Math.round(n).toLocaleString('de-DE');
 // ---------- Renderer & Szene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Filmische Tonwerte: weichere Lichter, weniger knallige Farben
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.domElement.className = 'gl';
 game.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1500);
 const world = createWorld(scene);
+// Nachbearbeitung: Bloom (Glühen heller Lichter) + leichte Entsättigung + Tonwerte
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.4, 2.4);
+composer.addPass(bloom);
+const gradePass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, sat: { value: 0.86 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader: 'uniform sampler2D tDiffuse;uniform float sat;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));c.rgb=mix(vec3(l),c.rgb,sat);gl_FragColor=c;}'
+});
+composer.addPass(gradePass);
+composer.addPass(new OutputPass());
 const dynoCv = $('dyno');
 const garage = createGarage(scene, dynoCv);
 
@@ -63,7 +82,7 @@ const glowSprite = (col, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.
 const L2 = CARS[0].len / 2;
 const headGlow = [-0.66, 0.66].map(z => glowSprite(0xfff2d0, L2 + 0.02, 0.68, z, 0.9));
 const tailGlow = [-0.7, 0.7].map(z => glowSprite(0xff2a1a, -L2 - 0.02, 0.82, z, 0.75));
-const revGlow = glowSprite(0xffffff, -L2 - 0.02, 0.55, 0.45, 0.45);
+const revGlow = [-0.45, 0.45].map(z => glowSprite(0xffffff, -L2 - 0.02, 0.55, z, 0.4));
 const brakeL = new THREE.PointLight(0xff2010, 0, 9, 2); brakeL.position.set(-L2 - 0.6, 0.7, 0); carGroup.add(brakeL);
 const flames = [0, 1, 2, 3].map(i => { const sp = glowSprite(i % 2 ? 0xff7a1a : 0x6fa8ff, -L2 - 0.15, 0.36, i < 2 ? -0.24 : 0.24, 0.5); sp.userData.t = 0; return sp; });
 function flame(big) { for (const f of flames) if (Math.random() < 0.8) { f.userData.t = 0.06 + Math.random() * (big ? 0.12 : 0.07); f.scale.setScalar((big ? 0.8 : 0.5) + Math.random() * 0.4); } }
@@ -71,10 +90,31 @@ sound.onPop = () => { if (!paused) flame(false); };
 let lightsOn = false;
 const susp = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 };
 const paint = store.get('paint', {});
-const applyPaint = M => { if (!paint[M.name]) return; if (M.bodyMat) M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; };
-const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); applyPaint(M); return M; });
+// Frontlippe: Orange (Werk), in Lackfarbe oder Carbon
+const LIPS = [['orange', 'Orange'], ['paint', 'Lackfarbe'], ['carbon', 'Carbon']];
+function applyLip(M) {
+  if (!M.mats) return; const mode = (paint[M.name] && paint[M.name].lip) || 'orange', lip = M.mats.lip;
+  if (mode === 'paint') { lip.color.copy(M.bodyMat.color); lip.map = M.mats.paint.map; }
+  else if (mode === 'carbon') { lip.color.set(0xffffff); lip.map = M.mats.carbon.map; }
+  else { lip.color.set(0xff6a13); lip.map = M.mats.paint.map; }
+  lip.needsUpdate = true;
+}
+const applyPaint = M => { if (!paint[M.name]) return; if (M.bodyMat) M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; applyLip(M); };
+const models = CARS.map(sp => { const M = buildCar(sp); M.loading = !!sp.model; carGroup.add(M.root); applyPaint(M); return M; });
 // Echtes Modell nachladen, sobald die Dateien im Projekt liegen
-CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { if (!ok) return; const M = models[i]; applyPaint(M); garage.fitCar(M); retroTextures(M.root); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
+// Glühen und Lichtkegel an die echten Lichter des Modells setzen; hängen an der Karosserie (federn mit)
+function placeLights(M) {
+  const Lt = M.lights; if (!Lt) return;
+  const put = (sp, a, dx) => { if (!a) return; M.body.add(sp); sp.position.set(a.center.x + dx, a.center.y, a.center.z); };
+  put(headGlow[0], Lt.headR, 0.04); put(headGlow[1], Lt.headL, 0.04);
+  put(tailGlow[0], Lt.tailR, -0.04); put(tailGlow[1], Lt.tailL, -0.04);
+  // Rückfahrlicht: innerer, unterer Teil der Rückleuchten
+  if (Lt.tailR) { put(revGlow[0], Lt.tailR, -0.05); revGlow[0].position.z += Lt.tailR.size.z * 0.3; revGlow[0].position.y -= Lt.tailR.size.y * 0.25; }
+  if (Lt.tailL) { put(revGlow[1], Lt.tailL, -0.05); revGlow[1].position.z -= Lt.tailL.size.z * 0.3; revGlow[1].position.y -= Lt.tailL.size.y * 0.25; }
+  if (Lt.headL && Lt.headR) { const fx = Math.max(Lt.headL.center.x, Lt.headR.center.x); headL.position.set(fx + 0.1, (Lt.headL.center.y + Lt.headR.center.y) / 2, 0); }
+  if (Lt.tailL) brakeL.position.set(Lt.tailL.center.x - 0.5, Lt.tailL.center.y, 0);
+}
+CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { models[i].loading = false; showModel(screen === 'garage' ? view : cur); if (!ok) return; const M = models[i]; placeLights(M); applyPaint(M); garage.fitCar(M); retroTextures(M.root); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
 const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
 const statsOf = M => tunedStats(M.st, upOf(M));
@@ -239,16 +279,18 @@ document.querySelectorAll('.tabs').forEach(bar => bar.addEventListener('click', 
 const gMsg = t => { $('gMsg').textContent = t || ''; };
 function enterGarage() { view = cur; showModel(view); renderGarage(); gMsg(''); }
 function leaveGarage() { stopDyno(); if (!owned.has(models[view].name)) view = cur; showModel(cur); }
-function showModel(i) { models.forEach((m, k) => m.root.visible = k === i); garage.fitCar(models[i]); syncPaintUI(); }
+// Platzhalter erst zeigen, wenn kein Modell kommt
+function showModel(i) { models.forEach((m, k) => m.root.visible = k === i && !m.loading); garage.fitCar(models[i]); syncPaintUI(); }
 function setCar(i) {
   cur = Math.max(0, Math.min(models.length - 1, i)); view = cur; const M = models[cur];
-  showModel(cur); car.setStats(statsOf(M));
+  showModel(cur); car.setStats(statsOf(M)); car.setup = { ...SETUP_DEF, ...(setups[M.name] || {}) };
   store.set('car', M.name); renderCars(); updNow();
 }
 function syncPaintUI() {
   const M = models[view], h = M.bodyMat ? '#' + M.bodyMat.color.getHexString() : '';
   $('sw').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x.dataset.c === h); x.disabled = !M.bodyMat; });
   $('mWing').disabled = !M.wing; $('mWing').textContent = M.wing ? 'Heckflügel: ' + (M.wing.visible ? 'an' : 'aus') : 'Kein Heckflügel';
+  const lm = (paint[M.name] && paint[M.name].lip) || 'orange'; $('mLip').hidden = !M.mats; $('mLip').textContent = 'Frontlippe: ' + LIPS.find(l => l[0] === lm)[1];
 }
 const bar = (lab, v) => `<span>${lab}</span><span class="bar"><i style="width:${Math.round(Math.max(0.05, Math.min(1, v)) * 100)}%"></i></span>`;
 function renderCars() {
@@ -298,13 +340,27 @@ function renderTune() {
     row.appendChild(b); el.appendChild(row);
   }
 }
+// ---------- Fahrwerks-Setup ----------
+const setups = store.get('setup', {});
+function renderSetup() {
+  const M = models[view], el = $('setupList'), cfg = { ...SETUP_DEF, ...(setups[M.name] || {}) }; el.innerHTML = '';
+  for (const [key, label, min, max, step, fmt, hint] of SETUP_INFO) {
+    const l = document.createElement('label'); l.innerHTML = `${label} <span>${fmt(cfg[key])}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${cfg[key]}"><small class="hint">${hint}</small>`;
+    const inp = l.querySelector('input'), out = l.querySelector('span');
+    inp.oninput = () => { const v = +inp.value; out.textContent = fmt(v); (setups[M.name] || (setups[M.name] = {}))[key] = v; store.set('setup', setups); if (view === cur) car.setup[key] = v; };
+    el.appendChild(l);
+  }
+  requestAnimationFrame(paintRanges);
+}
+$('setupReset').onclick = () => { const M = models[view]; delete setups[M.name]; store.set('setup', setups); if (view === cur) car.setup = { ...SETUP_DEF }; renderSetup(); };
 function renderGarage() {
   $('gCoins').textContent = fmtN(coins);
-  if (gTab === 'cars') renderCars(); else if (gTab === 'tune') renderTune(); else if (gTab === 'paint') syncPaintUI(); else if (gTab === 'dyno') renderDyno();
+  if (gTab === 'cars') renderCars(); else if (gTab === 'tune') renderTune(); else if (gTab === 'paint') syncPaintUI(); else if (gTab === 'dyno') renderDyno(); else if (gTab === 'setup') renderSetup();
 }
-function savePaint() { const M = models[view]; if (!M.bodyMat) return; paint[M.name] = { col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); }
+function savePaint() { const M = models[view]; if (!M.bodyMat) return; paint[M.name] = { ...(paint[M.name] || {}), col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); applyLip(M); }
 $('sw').innerHTML = COLORS.map(([h, n]) => `<button style="background:${h}" data-c="${h}" aria-label="${n}" title="${n}"></button>`).join('');
 $('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !models[view].bodyMat) return; models[view].bodyMat.color.set(b.dataset.c); syncPaintUI(); savePaint(); });
+$('mLip').onclick = () => { const M = models[view]; savePaint(); const cur = paint[M.name].lip || 'orange', i = LIPS.findIndex(l => l[0] === cur); paint[M.name].lip = LIPS[(i + 1) % LIPS.length][0]; store.set('paint', paint); applyLip(M); syncPaintUI(); };
 $('mWing').onclick = () => { const M = models[view]; if (!M.wing) return; M.wing.visible = !M.wing.visible; syncPaintUI(); savePaint(); };
 
 // ---------- Dyno ----------
@@ -356,7 +412,7 @@ function renderTracks() {
     b.append(nm, sb); b.onclick = () => selectTrack(def); row.appendChild(b);
     if (def.id[0] === 'c') {
       const d = document.createElement('button'); d.className = 'tdel'; d.textContent = '✕'; d.setAttribute('aria-label', def.name + ' löschen');
-      d.onclick = () => { if (!confirm('Strecke „' + def.name + '“ löschen?')) return; custom = custom.filter(x => x.id !== def.id); store.set('tracks', custom); if (track.def.id === def.id) selectTrack(PRESETS[0]); else renderTracks(); };
+      d.onclick = () => { if (!d.classList.contains('sure')) { d.classList.add('sure'); d.textContent = 'Löschen?'; setTimeout(() => { d.classList.remove('sure'); d.textContent = '✕'; }, 2500); return; } custom = custom.filter(x => x.id !== def.id); store.set('tracks', custom); if (track.def.id === def.id) selectTrack(PRESETS[0]); else renderTracks(); };
       row.appendChild(d);
     }
     el.appendChild(row);
@@ -390,7 +446,7 @@ function toggleFull() { if (native) return native.toggleFullscreen(); if (docume
 $('mFull').onclick = toggleFull;
 $('sVol').value = settings.vol; $('vVol').textContent = Math.round(settings.vol * 100) + ' %';
 $('sVol').oninput = e => { settings.vol = +e.target.value; sound.setVolume(settings.vol); $('vVol').textContent = Math.round(settings.vol * 100) + ' %'; saveSettings(); };
-const sl = [['sGrip', 'grip', 'vGrip', v => v.toFixed(2) + '×'], ['sPow', 'pow', 'vPow', v => Math.round(v * 100) + ' %'], ['sSteer', 'steer', 'vSteer', v => v + '°'], ['sRear', 'rear', 'vRear', v => Math.round(v * 100) + ' %'], ['sAs', 'assist', 'vAs', v => Math.round(v * 100) + ' %']];
+const sl = [['sGrip', 'grip', 'vGrip', v => v.toFixed(2) + '×'], ['sPow', 'pow', 'vPow', v => Math.round(v * 100) + ' %'], ['sRear', 'rear', 'vRear', v => Math.round(v * 100) + ' %'], ['sAs', 'assist', 'vAs', v => Math.round(v * 100) + ' %']];
 function syncUI() { for (const [id, k, vid, f] of sl) { $(id).value = car.P[k]; $(vid).textContent = f(car.P[k]); } }
 for (const [id, k, vid, f] of sl) $(id).addEventListener('input', e => { car.P[k] = +e.target.value; $(vid).textContent = f(car.P[k]); store.set('tuning', car.P); });
 $('bDef').onclick = () => { Object.assign(car.P, DEF); syncUI(); store.set('tuning', car.P); };
@@ -461,7 +517,7 @@ function hud(dt) {
 }
 
 // ---------- Spielschleife ----------
-function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(game);
 let wAng = 0;
 function syncCar(dt, inGarage) {
@@ -477,8 +533,9 @@ function syncCar(dt, inGarage) {
   carGroup.position.set(c.x, 0, c.y); carGroup.rotation.y = -c.h;
   // Federung: Feder-Dämpfer auf Nicken, Wanken und Einfedern; Curbs und Gras geben Stöße
   if (dt > 0) {
-    const h = Math.min(dt, 0.033), k = 150, dmp = 13;
-    const tp = Math.max(-0.06, Math.min(0.06, c.ax * 0.0045)), tr = Math.max(-0.08, Math.min(0.08, -c.ay * 0.007));
+    // Karosserie folgt der echten Gewichtsverlagerung aus der Physik, Federhärte und Dämpfung aus dem Setup
+    const S = car.setup, kAvg = (S.springF + S.springR) / 2, h = Math.min(dt, 0.033), k = 150 * kAvg, dmp = 13 * S.damp;
+    const tp = Math.max(-0.07, Math.min(0.07, c.lt * 0.2 / kAvg)), tr = Math.max(-0.09, Math.min(0.09, -c.latS * c.lat / (car.m * 9.81) * 0.22 / kAvg));
     susp.vp += ((tp - susp.p) * k - susp.vp * dmp) * h; susp.p += susp.vp * h;
     susp.vr += ((tr - susp.r) * k - susp.vr * dmp) * h; susp.r += susp.vr * h;
     susp.vy += ((0 - susp.y) * 220 - susp.vy * 16) * h; susp.y += susp.vy * h;
@@ -487,14 +544,21 @@ function syncCar(dt, inGarage) {
     else if (spd > 3 && !c.on && Math.random() < 0.3) { susp.vy += (Math.random() - 0.5) * 0.5; susp.vp += (Math.random() - 0.5) * 0.3; }
     if (c.wall) { susp.vr += (Math.random() - 0.5) * 2; susp.vy += 0.6; }
   }
-  M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y;
+  M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y + car.setup.height * 0.01;
   wAng -= c.u * dt;
   for (const w of M.wheels) { if (w.front) w.piv.rotation.y = -c.st; w.spin.rotation.z = (w.front || !c.spin) ? wAng / w.r : (w.spin.rotation.z - dt * 40); }
-  tailMat.color.set(input.K.brake > 0.05 ? 0xff3b30 : (world.lampAmt > 0.3 ? 0xd0261e : 0x8a1612));
-  const lit = lightsOn || world.lampAmt > 0.3, brk = input.K.brake > 0.05 && c.u > -0.5;
+  tailMat.color.set(input.K.brake > 0.05 || input.K.hb ? 0xff3b30 : (world.lampAmt > 0.3 ? 0xd0261e : 0x8a1612));
+  const lit = lightsOn || world.lampAmt > 0.3, brk = (input.K.brake > 0.05 && c.u > -0.5) || !!input.K.hb; // Handbremse schaltet das Bremslicht mit ein
+  const rev = c.u < -0.5;
   headGlow.forEach(g => g.material.opacity = lit ? 0.95 : 0);
-  tailGlow.forEach(g => { g.material.opacity = brk ? 1 : lit ? 0.45 : 0; g.scale.setScalar(brk ? 0.95 : 0.7); });
-  revGlow.material.opacity = c.u < -0.5 ? 0.8 : 0;
+  tailGlow.forEach(g => { g.material.opacity = brk ? 1 : lit ? 0.4 : 0; g.scale.setScalar(brk ? 0.95 : 0.65); });
+  revGlow.forEach(g => g.material.opacity = rev ? 0.85 : 0);
+  // Leuchttexturen der Lichter (einzeln pro Seite)
+  if (M.mats) {
+    const mt = M.mats, hi = lit ? 7 : 0.08, ti = brk ? 9 : lit ? 2.5 : 0.05; // hell genug, damit sie im Bloom glühen
+    mt.headL.emissiveIntensity = mt.headR.emissiveIntensity = hi;
+    mt.tailL.emissiveIntensity = mt.tailR.emissiveIntensity = ti;
+  }
   brakeL.intensity = brk ? 6 : 0;
   headL.intensity = lit ? 900 : 0;
   for (const f of flames) { f.userData.t -= dt; f.material.opacity = f.userData.t > 0 ? 1 : 0; }
@@ -547,7 +611,7 @@ function loop(t) {
   if (inGarage) {
     updateDyno(dt);
     sound.update(dyno.on ? dyno.rpm : 850, dyno.on && dyno.t > 1 && dyno.t < 6 ? 1 : 0, 0, dyno.on);
-  } else sound.update(drive.rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused);
+  } else sound.update(drive.rpm, paused ? 0 : (drive.throttle ?? K.gas), paused ? 0 : car.s.slide, !paused);
   // Tageszeit sanft überblenden
   if (todCur !== settings.tod) { todCur += Math.sign(settings.tod - todCur) * Math.min(Math.abs(settings.tod - todCur), dt * 0.6); }
   world.applyTime(todCur, TG);
@@ -558,7 +622,7 @@ function loop(t) {
   else if (paused) menuCam(dt, car.s.x, car.s.y, false);
   else updateCam(dt);
   if (!paused) { hud(dt); drawMinimap(); }
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 // ---------- Start ----------

@@ -1,19 +1,34 @@
 // Fahrphysik: Einspurmodell mit Heckantrieb, Drift-Assistent und Mauerkollision
 export const DEF = { grip: 1, pow: 1.1, steer: 50, rear: 1, assist: 1 };
+// Fahrwerks-Setup (in der Garage einstellbar)
+export const SETUP_DEF = { springF: 1, springR: 1, damp: 1, height: 0, camberF: -2, camberR: -1.5, press: 2.1, diff: 0.5, brakeBal: 0.62, steer: 50 };
+export const SETUP_INFO = [
+  ['springF', 'Federhärte vorne', 0.5, 1.6, 0.05, v => Math.round(v * 100) + ' %', 'härter = mehr Untersteuern'],
+  ['springR', 'Federhärte hinten', 0.5, 1.6, 0.05, v => Math.round(v * 100) + ' %', 'härter = Heck kommt leichter'],
+  ['damp', 'Dämpfung', 0.5, 1.6, 0.05, v => Math.round(v * 100) + ' %', 'wie schnell sich das Gewicht verlagert'],
+  ['height', 'Fahrhöhe', -4, 4, 0.5, v => (v > 0 ? '+' : '') + v + ' cm', 'tiefer = Schwerpunkt tiefer, mehr Grip'],
+  ['camberF', 'Sturz vorne', -6, 0, 0.25, v => v.toFixed(2) + '°', 'bis ca. −3° mehr Kurvengrip'],
+  ['camberR', 'Sturz hinten', -6, 0, 0.25, v => v.toFixed(2) + '°', 'weniger Sturz = Heck rutscht leichter'],
+  ['press', 'Reifendruck', 1.6, 2.8, 0.05, v => v.toFixed(2) + ' bar', 'optimal ~2,1 bar, höher = direkter'],
+  ['diff', 'Differenzialsperre', 0, 1, 0.05, v => Math.round(v * 100) + ' %', 'mehr Sperre = Driften leichter'],
+  ['brakeBal', 'Bremsbalance vorne', 0.5, 0.75, 0.01, v => Math.round(v * 100) + ' %', 'weniger vorne = Heck dreht beim Bremsen ein'],
+  ['steer', 'Lenkeinschlag', 35, 70, 1, v => v + '°', 'mehr = größere Driftwinkel möglich']
+];
+const camberGrip = d => { const a = Math.abs(d); return 1 + 0.035 * Math.min(a, 3) - 0.03 * Math.max(0, a - 3); };
 const A = 1.2, B = 1.4, L = A + B, g = 9.81, MU = 1.05, KB = 5, KR = 1.5;
-const tire = al => -Math.sin(1.4 * Math.atan(10 * al));
+const tire = (al, k = 10) => -Math.sin(1.4 * Math.atan(k * al));
 export const WHEELBASE = { A, B };
 
 export class Car {
   constructor() {
-    this.P = { ...DEF };
+    this.P = { ...DEF }; this.setup = { ...SETUP_DEF };
     this.m = 1250; this.I = 2300; this.carPow = 1; this.carGrip = 1; this.top = 62; this.steerAdd = 0; this.rearF = 1;
   }
   setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; this.top = st.top || 62; this.steerAdd = st.steerAdd || 0; this.rearF = st.rear || 1; }
   reset(track) {
     const a = track.T[0], b = track.T[3];
     this.s = { x: a[0], y: a[1], h: Math.atan2(b[1] - a[1], b[0] - a[0]), u: 0, v: 0, r: 0, st: 0, slide: 0, on: true, ax: 0, ay: 0,
-      spin: false, wall: 0, sIn: 0, drift: false, bT: 0, bPrev: 0, kick: 0, noGas: 0, dSpd: 0, ti: 0 };
+      spin: false, wall: 0, sIn: 0, drift: false, bT: 0, bPrev: 0, kick: 0, noGas: 0, dSpd: 0, ti: 0, lt: 0, lat: 0, latS: 0 };
   }
   get speed() { return Math.hypot(this.s.u, this.s.v); }
 
@@ -33,23 +48,33 @@ export class Car {
     if (!c.drift && c.kick > 0 && Math.abs(beta) > 0.12 && spd > 8 && c.u > 0) { c.drift = true; c.dSpd = spd; }
     if (c.drift && (Math.abs(beta) < 0.07 || spd < 5 || c.u <= 0 || c.noGas > 0.7)) c.drift = false;
     const grip = !c.drift && c.kick <= 0;
-    const lock = (P.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
+    const S = this.setup, lock = (S.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
     const align = c.u > 2 ? Math.max(-lock, Math.min(lock, Math.atan2(c.v + A * c.r, c.u))) : 0;
     const intoTurn = -Math.sign(steerIn) === Math.sign(beta);
     const tgt = c.drift && P.assist > 0 ? align + (intoTurn ? steerIn * maxSt * 0.35 : 0) : steerIn * maxSt + align * P.assist * (1 - Math.abs(steerIn) * 0.5);
     c.st += (Math.max(-lock, Math.min(lock, tgt)) - c.st) * Math.min(1, dt * 8);
     const st = c.st, cs = Math.cos(st), sn = Math.sin(st);
     const nr = track.nearest(c.x, c.y, c.ti); c.ti = nr.i; c.on = nr.d < track.TW / 2 + 1.3; c.off = nr.d;
-    const mu = (c.on ? MU : 0.55) * P.grip * this.carGrip, Nf = m * g * B / L, Nr = m * g * A / L;
+    const mu = (c.on ? MU : 0.55) * P.grip * this.carGrip;
+    // Gewichtsverlagerung: längs (Bremsen/Beschleunigen) und quer (Kurve), gedämpft
+    const hCG = 0.52 + S.height * 0.012, damp = Math.min(1, dt * 7 * S.damp);
+    c.lt += (Math.max(-0.3, Math.min(0.3, c.ax * hCG / L / g)) - c.lt) * damp;
+    const Nf = m * g * (B / L - c.lt), Nr = m * g * (A / L + c.lt);
+    c.lat += (m * Math.abs(c.ay) * hCG / 1.6 - c.lat) * damp; c.latS = Math.sign(c.ay);
+    const shF = S.springF / (S.springF + S.springR);
+    const lossF = 0.24 * Math.min(1, c.lat * shF / (Nf * 0.5)) ** 2, lossR = 0.24 * Math.min(1, c.lat * (1 - shF) / (Nr * 0.5)) ** 2;
+    const pr = 1 - 0.35 * (S.press - 2.1) ** 2, kTire = 10 * (0.85 + 0.15 * S.press / 2.1), lowF = 1 + Math.max(0, -S.height) * 0.006;
+    const muF = mu * (1 - lossF) * camberGrip(S.camberF) * pr * lowF;
     const us = Math.max(Math.abs(c.u), 3), dir = c.u < -0.5 ? -1 : 1;
     const af = Math.atan2(c.v + A * c.r, us) - st * dir, ar = Math.atan2(c.v - B * c.r, us);
     let FxR = 0, FxF = 0;
     if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
     if (brake) {
-      if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * mu * Nf * 0.75 * K.brake; FxR += -sg * mu * Nr * 0.55 * K.brake; }
+      if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * muF * Nf * 0.75 * (S.brakeBal / 0.62) * K.brake; FxR += -sg * mu * Nr * 0.55 * ((1 - S.brakeBal) / 0.38) * K.brake; }
       else FxR = c.u > -14 ? -6500 * K.brake : 0; // Rückwärtsgang, max ~50 km/h
     }
-    let muR = mu * P.rear * this.rearF;
+    let muR = mu * (1 - lossR) * camberGrip(S.camberR) * pr * lowF * P.rear * this.rearF;
+    if (gas && !grip) muR *= 1 - 0.12 * (S.diff - 0.5); // Sperre: Heck bricht unter Last leichter aus
     if (K.hb) { FxR = -Math.sign(c.u) * muR * Nr * 0.5; muR *= 0.7; }
     else if (c.kick > 0 && !c.drift) muR *= 0.78;
     if (grip) muR *= 1.08;
@@ -58,7 +83,7 @@ export class Car {
     c.spin = gas && Math.abs(FxR) > maxR;
     FxR = Math.max(-maxR, Math.min(maxR, FxR));
     const q = FxR / maxR, latR = grip ? maxR : maxR * Math.sqrt(Math.max(0.3, 1 - q * q * 0.7));
-    const Fyf = tire(af) * mu * Nf, Fyr = tire(ar) * latR;
+    const Fyf = tire(af, kTire) * muF * Nf, Fyr = tire(ar, kTire) * latR;
     const kd = c.on ? 14 : 160;
     const ax = (FxR + FxF * cs - Fyf * sn - 0.42 * c.u * Math.abs(c.u) - kd * c.u) / m + c.v * c.r;
     const ay = (Fyr + Fyf * cs + FxF * sn - kd * c.v) / m - c.u * c.r;
@@ -68,11 +93,13 @@ export class Car {
       if (c.drift && P.assist > 0) {
         // Zielwinkel: in die Kurve lenken = mehr Winkel, dagegen = raus
         const side = Math.sign(be), into = -Math.sign(steerIn) === side ? Math.abs(steerIn) : 0, out = -Math.sign(steerIn) === -side ? Math.abs(steerIn) : 0;
-        let mag = gas && !K.hb ? 0.5 + 0.25 * into - 0.48 * out : 0; if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
+        let mag = gas && !K.hb ? 0.5 + 0.5 * into * K.gas - 0.48 * out : 0; // voll in die Kurve + Vollgas = sehr viel Winkel if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
         c.bT += (side * mag - c.bT) * Math.min(1, dt * 3);
-        ra = ra * (1 - 0.75 * P.assist) + P.assist * (9 * (be - c.bT) + 2.5 * dbe);
+        // Übertreibt man es (Winkel > ~60°), lässt die Hilfe los und das Auto dreht sich
+        const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 1.0) / 0.35)), as = P.assist * fade;
+        ra = ra * (1 - 0.75 * as) + as * (9 * (be - c.bT) + 2.5 * dbe);
         if (gas && !K.hb && spd < c.dSpd) c.u += P.assist * 2.5 * P.pow * this.carPow * dt; // Handbremse: Hinterräder blockiert, kein Vortrieb
-      } else { ra += P.assist * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; }
+      } else { const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.9) / 0.4)); ra += P.assist * fade * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; }
     } else c.bPrev = 0;
     c.u += ax * dt; c.v += ay * dt; c.r += ra * dt;
     c.ax += ((ax - c.v * c.r) - c.ax) * 0.05; c.ay += ((ay + c.u * c.r) - c.ay) * 0.05;

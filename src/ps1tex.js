@@ -116,3 +116,76 @@ export const woodTex = () => pix(16, 16, (x, W, H, R) => {
   for (let y = 0; y < H; y += 4) P(x, '#6b4325', 0, y, W, 1);
   for (let i = 0; i < 30; i++) P(x, '#9c6a3d', R() * W | 0, R() * H | 0, 2, 1);
 }, [2, 2], 43);
+
+// ---------- Auto-Texturen ----------
+// Reifenflanke: Gummi mit Schriftzug-Punkten, Mitte transparent (Felge liegt davor)
+export const tireSideTex = () => pix(64, 64, (x, W, H, R) => {
+  P(x, '#1b1c1f', 0, 0, W, H);
+  for (let i = 0; i < 300; i++) P(x, pick(R, ['#17181a', '#232428', '#1f2023']), R() * W | 0, R() * H | 0);
+  // Schriftzug-Bogen
+  for (let a = 0; a < 360; a += 3) { if ((a > 20 && a < 110) || (a > 200 && a < 290)) { const r = 27, X = 32 + Math.cos(a * Math.PI / 180) * r, Y = 32 + Math.sin(a * Math.PI / 180) * r; if (R() < 0.75) P(x, '#6b6d72', X | 0, Y | 0); } }
+  // Felgenhorn-Kante
+  for (let a = 0; a < 360; a += 2) { const r = 21, X = 32 + Math.cos(a * Math.PI / 180) * r, Y = 32 + Math.sin(a * Math.PI / 180) * r; P(x, '#2e3034', X | 0, Y | 0); }
+}, [1, 1], 51);
+// Lauffläche: Profilblöcke mit Längsrillen
+export const treadTex = () => pix(32, 16, (x, W, H, R) => {
+  P(x, '#202124', 0, 0, W, H);
+  for (let X = 0; X < W; X += 4) for (let Y = 0; Y < H; Y++) if (Y % 8 !== 3 && Y % 8 !== 4) P(x, (X + (Y > 7 ? 2 : 0)) % 8 < 4 ? '#2a2b2f' : '#1a1b1d', X, Y, 3, 1);
+  P(x, '#111214', 0, 3, W, 2); P(x, '#111214', 0, 11, W, 2);
+  for (let i = 0; i < 30; i++) P(x, '#34363a', R() * W | 0, R() * H | 0);
+}, [6, 1], 53);
+// Felge: geschmiedete Doppelspeichen in Graphit, orange Bremssattel, Zentralmutter
+export const rimTex = () => pix(64, 64, (x, W, H, R) => {
+  const c = 32;
+  P(x, '#0e0f11', 0, 0, W, H); // Tiefe hinter den Speichen
+  // Bremsscheibe + Sattel
+  for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) { const d = Math.hypot(X - c + 0.5, y - c + 0.5); if (d < 26 && d > 9) P(x, (Math.atan2(y - c, X - c) * 7 | 0) % 2 ? '#4a4c50' : '#55575c', X, y); }
+  P(x, '#ff6a13', 38, 10, 9, 14); P(x, '#c94f0a', 38, 22, 9, 2); P(x, '#ffffff', 41, 14, 3, 2);
+  // Felgenbett
+  for (let a = 0; a < 360; a += 1) for (let r = 28; r < 32; r++) { const X = c + Math.cos(a * Math.PI / 180) * r, Y = c + Math.sin(a * Math.PI / 180) * r; P(x, r < 30 ? '#6d7178' : '#9aa0a8', X | 0, Y | 0); }
+  // 10 Speichen (5 Paare)
+  for (let k = 0; k < 5; k++) for (const off of [-0.11, 0.11]) {
+    const a = k / 5 * Math.PI * 2 + off;
+    for (let r = 6; r < 29; r += 0.5) for (let w = -1.2; w <= 1.2; w += 0.6) { const X = c + Math.cos(a) * r - Math.sin(a) * w, Y = c + Math.sin(a) * r + Math.cos(a) * w; P(x, w > 0.5 ? '#8b9098' : w < -0.5 ? '#3c3f45' : '#62666d', X | 0, Y | 0); }
+  }
+  // Nabe + Zentralmutter
+  for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) { const d = Math.hypot(X - c + 0.5, y - c + 0.5); if (d < 7) P(x, d < 3 ? '#ff6a13' : d < 4 ? '#1a1b1d' : '#7a7f87', X, y); }
+}, [1, 1], 57);
+// Scheiben: dunkel getönt mit Spiegelstreifen
+export const glassTex = () => pix(32, 32, (x, W, H) => {
+  P(x, '#1d2633', 0, 0, W, H);
+  for (let y = 0; y < H; y++) { P(x, '#2a3646', (y * 1.0 + 4) % W | 0, y, 5, 1); P(x, '#3a4a5e', (y * 1.0 + 6) % W | 0, y, 2, 1); P(x, '#253041', (y + 18) % W | 0, y, 3, 1); }
+  P(x, '#5c6f86', 0, 0, W, 1);
+}, [1, 1], 61);
+// Scheinwerfer: Chromgehäuse, zwei Leuchtringe, LED-Leiste (gleich auch als Leuchttextur)
+export const headTex = (glow) => pix(32, 16, (x, W, H) => {
+  P(x, glow ? '#000000' : '#30353d', 0, 0, W, H);
+  if (!glow) { for (let X = 0; X < W; X += 2) P(x, '#3b414a', X, 0, 1, H); P(x, '#8c949f', 0, 0, W, 1); }
+  const ring = (cx, cy, r, col) => { for (let a = 0; a < 360; a += 6) P(x, col, (cx + Math.cos(a * Math.PI / 180) * r) | 0, (cy + Math.sin(a * Math.PI / 180) * r) | 0); };
+  ring(9, 8, 4.5, glow ? '#fff4d6' : '#c9d2dc'); ring(22, 8, 4.5, glow ? '#fff4d6' : '#c9d2dc');
+  P(x, glow ? '#fff8e8' : '#e8edf2', 8, 7, 3, 3); P(x, glow ? '#fff8e8' : '#e8edf2', 21, 7, 3, 3);
+  P(x, glow ? '#d9ecff' : '#9fb3c8', 3, 13, 26, 1); // LED-Tagfahrlicht
+}, [1, 1], 63);
+// Rücklicht: OLED-L-Form wie beim GTS, roter Glaskörper
+export const tailTex = (glow) => pix(32, 16, (x, W, H) => {
+  P(x, glow ? '#1a0000' : '#3a0a0a', 0, 0, W, H);
+  if (!glow) for (let X = 0; X < W; X += 3) P(x, '#4a1010', X, 0, 1, H);
+  const L = glow ? '#ff2a1a' : '#8a1a14';
+  for (let k = 0; k < 3; k++) { P(x, L, 3 + k * 9, 3, 2, 10); P(x, L, 3 + k * 9, 11, 7, 2); }
+  P(x, glow ? '#ff6050' : '#a8302a', 0, 0, W, 1);
+}, [1, 1], 67);
+export const reverseTex = () => pix(8, 8, (x, W, H) => { P(x, '#d9dde2', 0, 0, W, H); P(x, '#ffffff', 1, 1, 6, 6); }, [1, 1], 69);
+// Carbon für Flügel, Spiegel, Diffusor
+export const carbonTex = () => pix(8, 8, (x, W, H) => {
+  for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) P(x, ((X >> 1) + (y >> 1)) % 2 ? '#2b2d31' : '#1c1d20', X, y);
+}, [6, 6], 71);
+// Niere/Grill: Waben
+export const grilleTex = () => pix(16, 16, (x, W, H) => {
+  P(x, '#0b0b0c', 0, 0, W, H);
+  for (let y = 0; y < H; y += 4) for (let X = (y / 4 % 2) * 2; X < W; X += 4) P(x, '#2a2b2e', X, y, 2, 2);
+}, [3, 3], 73);
+// Lack: leichte Pixel-Struktur, Farbe kommt vom Material
+export const paintTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#ffffff', 0, 0, W, H);
+  for (let i = 0; i < 26; i++) P(x, pick(R, ['#f1f1f1', '#e9e9e9', '#fafafa']), R() * W | 0, R() * H | 0);
+}, [4, 4], 79);
