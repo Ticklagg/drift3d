@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0c10">
+<title>Drift 3D</title>
+<link rel="icon" href="assets/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="game" tabindex="0">
+  <!-- HUD -->
+  <div class="hud" id="hud">
+    <div class="pills">
+      <div class="pill y">Punkte<b id="hPts">0</b></div>
+      <div class="pill">Bestwert<b id="hBest">0</b></div>
+      <div class="pill">Runde<b id="hLap">0:00.0</b></div>
+      <div class="pill">Beste Runde<b id="hBestLap">–</b></div>
+    </div>
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <button class="gbtn" id="gOpen" aria-label="Pause">II</button>
+    <div class="speedo"><b id="hSpd">0</b><span>km/h</span><i id="hGear">1</i><em id="hAng">0°</em></div>
+  </div>
+  <div class="vig" id="vig"></div>
+  <div class="combo" id="combo"><span id="cVal">0</span><small id="cMul"></small></div>
+
+  <!-- Touch -->
+  <div class="tbtns" id="tbtns">
+    <div><button class="tb" data-k="left" aria-label="Links">◀</button><button class="tb" data-k="right" aria-label="Rechts">▶</button></div>
+    <div><button class="tb sm" data-k="hb">HB</button><button class="tb sm" data-k="brake">BR</button><button class="tb" data-k="gas">GAS</button></div>
+  </div>
+
+  <!-- Menü -->
+  <div class="menu open" id="menu">
+    <div class="mp">
+      <section data-s="home">
+        <div class="logo">DRIFT <b>3D</b></div>
+        <p class="mtag">Auto wählen, Strecke bauen, quer fahren.</p>
+        <button class="big go" data-go="drive" id="bDrive">Fahren</button>
+        <button class="big" id="bRestart" hidden>Neustart</button>
+        <button class="big" data-go="garage">Garage</button>
+        <button class="big" data-go="tracks">Strecken</button>
+        <button class="big" data-go="settings">Einstellungen</button>
+        <button class="big" data-go="help">Steuerung</button>
+        <button class="big" id="bQuit" hidden>Beenden</button>
+        <p class="mnote" id="mNow"></p>
+      </section>
+
+      <section data-s="garage" hidden>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Garage</h3></div>
+        <div class="clist" id="clist"></div>
+        <h4>Lackierung</h4><div class="sw" id="sw"></div>
+        <div class="mrow"><button id="mWing">Heckflügel: an</button></div>
+        <button class="big go" data-go="drive">Fahren</button>
+      </section>
+
+      <section data-s="tracks" hidden>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Strecken</h3></div>
+        <div class="clist" id="tlist"></div>
+        <button class="big" id="tNew">Neue Strecke bauen</button>
+        <button class="big" id="tEdit">Gewählte Strecke bearbeiten</button>
+        <button class="big go" data-go="drive">Fahren</button>
+      </section>
+
+      <section data-s="settings" hidden>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Einstellungen</h3></div>
+        <div class="mrow"><button id="mGfx">Grafik: Hoch</button><button id="mOut">Konturen: an</button></div>
+        <div class="mrow"><button id="mCam">Kamera: Folgen</button><button id="mFull">Vollbild</button></div>
+        <label>Lautstärke <span id="vVol"></span><input type="range" id="sVol" min="0" max="1" step="0.05" value="0.6"></label>
+        <h4>Fahrwerk</h4>
+        <label>Reifengrip <span id="vGrip"></span><input type="range" id="sGrip" min="0.6" max="1.6" step="0.05"></label>
+        <label>Motorleistung <span id="vPow"></span><input type="range" id="sPow" min="0.5" max="2" step="0.05"></label>
+        <label>Lenkeinschlag <span id="vSteer"></span><input type="range" id="sSteer" min="20" max="65" step="1"></label>
+        <label>Grip hinten <span id="vRear"></span><input type="range" id="sRear" min="0.7" max="1.2" step="0.01"></label>
+        <label>Gegenlenk-Hilfe <span id="vAs"></span><input type="range" id="sAs" min="0" max="1" step="0.05"></label>
+        <div class="mrow"><button id="bDef">Standardwerte</button></div>
+      </section>
+
+      <section data-s="help" hidden>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Steuerung</h3></div>
+        <dl class="keys">
+          <dt><kbd>W</kbd> <kbd>↑</kbd></dt><dd>Gas</dd>
+          <dt><kbd>S</kbd> <kbd>↓</kbd></dt><dd>Bremse / Rückwärts</dd>
+          <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Lenken</dd>
+          <dt><kbd>Leertaste</kbd></dt><dd>Handbremse</dd>
+          <dt><kbd>C</kbd></dt><dd>Kamera</dd>
+          <dt><kbd>R</kbd></dt><dd>Neustart</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Pause / Menü</dd>
+          <dt><kbd>F</kbd></dt><dd>Vollbild</dd>
+        </dl>
+        <h4>Controller</h4>
+        <p class="mnote">RT Gas · LT Bremse · linker Stick lenken · A Handbremse · Y Kamera · X Neustart · Start Menü</p>
+        <h4>Drift-Tipps</h4>
+        <p class="mnote">Einlenken und kurz Handbremse, oder hart bremsen und dabei lenken. Mit Gas halten: in die Kurve lenken = mehr Winkel, gegenlenken oder Gas weg = raus. Lange Drifts erhöhen den Multiplikator bis x5. Mauer, Gras oder Dreher löschen die Combo.</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- Strecken-Editor -->
+  <div class="editor" id="editor" hidden>
+    <canvas id="ecv"></canvas>
+    <div class="etool">
+      <input id="eName" value="Meine Strecke" maxlength="30" aria-label="Streckenname">
+      <label class="ew">Breite <span id="vW">18 m</span><input type="range" id="eW" min="12" max="26" step="1" value="18"></label>
+      <button id="eDel" aria-pressed="false">Löschen-Modus</button>
+      <button id="eTpl">Leere Vorlage</button>
+      <button id="eCancel">Abbrechen</button>
+      <button class="go" id="eSave">Speichern &amp; fahren</button>
+    </div>
+    <div class="ehint" id="eHint"></div>
+  </div>
+
+  <div class="msg" id="msg">Lade …</div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

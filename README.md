@@ -1,0 +1,49 @@
+# Drift 3D
+
+Arcade-Drift-Spiel in 3D. Es läuft im Browser (auch auf dem Handy) und als Windows-Desktop-App (`.exe`, über Electron), damit es später auch auf Steam veröffentlicht werden kann.
+
+**Online spielen:** https://ticklagg.github.io/drift3d/
+
+## Features
+- Eigene Fahrphysik mit Heckantrieb, Handbremse, Drift-Assistent und Gegenlenk-Hilfe
+- Punktewertung mit Combo und Multiplikator bis x5, Rundenzeiten, Bestzeit pro Strecke
+- 5 Autos in der Garage, 9 Lackierungen, abnehmbarer Heckflügel
+- 4 Strecken und ein Strecken-Editor für eigene Kurse
+- 4 Kameras (Folgen, Weit, Tief, Haube), Minikarte, Reifenspuren, Rauch
+- Synthetischer Sound für Motor, Reifen, Aufprall und Jingles (ohne Audiodateien)
+- Steuerung per Tastatur, Touch und Gamepad (Xbox/PlayStation, Steam Deck)
+- Alles wird lokal gespeichert (Einstellungen, Strecken, Bestwerte)
+
+## Projektstruktur
+```
+index.html            UI: HUD, Menü, Editor
+src/main.js           Spielschleife, Kamera, Menü, HUD
+src/physics.js        Fahrphysik (Car) und Wertung (Score)
+src/track.js          Strecken-Presets, Spline, Abstandssuche, Speicher
+src/world.js          Himmel, Boden, Streckenaufbau in 3D
+src/cars.js           Low-Poly-Autos
+src/audio.js          WebAudio-Synth
+src/input.js          Tastatur, Touch, Gamepad
+src/editor.js         Strecken-Editor
+vendor/               Three.js r160 (lokal, damit es offline läuft)
+electron/             Desktop-Hülle
+.github/workflows/    Pages-Deploy und Windows-Build
+```
+
+## Lokal starten
+Web: `python -m http.server 8123`, dann http://localhost:8123 öffnen.
+
+Desktop (Node.js nötig):
+```
+npm install
+npm start          # startet das Fenster
+npm run dist       # baut dist/*.exe
+```
+
+## Builds
+- Jeder Push auf `main` aktualisiert die Web-Version auf GitHub Pages.
+- Jeder Push auf `main` baut die Windows-`.exe`. Du findest sie unter **Actions → Windows-Build → Artifacts**.
+- Ein Tag wie `v0.2.0` erzeugt ein GitHub-Release mit Installer und portabler `.exe`.
+
+## Steam
+Für Steam lädst du den Inhalt von `dist/win-unpacked/` über Steamworks (SteamPipe) hoch. Für Achievements und Overlay kannst du später `steamworks.js` in `electron/main.js` einbinden.
