@@ -109,10 +109,20 @@ function asphaltTex(TW) {
   const W = 512, H = 1024, pxm = H / TW;
   const t = canvasTex(W, H, (x) => {
     x.fillStyle = '#45474d'; x.fillRect(0, 0, W, H);
-    // Gesteinskörnung
-    for (let i = 0; i < 26000; i++) { const v = Math.random(); x.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.08 + Math.random() * 0.12})` : `rgba(255,255,255,${0.03 + Math.random() * 0.07})`; const s = Math.random() < 0.9 ? 1.5 : 3; x.fillRect(Math.random() * W, Math.random() * H, s, s); }
-    // Ausbesserungen und Flecken
-    for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(20,20,24,${0.08 + Math.random() * 0.1})`; const w = 40 + Math.random() * 140, h = 30 + Math.random() * 120; x.fillRect(Math.random() * (W - w), H * 0.15 + Math.random() * (H * 0.7 - h), w, h); }
+    // Gesteinskörnung: feine runde Körner, keine eckigen Blöcke
+    for (let i = 0; i < 30000; i++) {
+      const v = Math.random(); x.fillStyle = v < 0.55 ? `rgba(0,0,0,${0.06 + Math.random() * 0.1})` : `rgba(255,255,255,${0.025 + Math.random() * 0.05})`;
+      x.beginPath(); x.arc(Math.random() * W, Math.random() * H, 0.5 + Math.random() * 0.9, 0, 6.3); x.fill();
+    }
+    // Weiche, unregelmäßige Flecken (über den Kachelrand hinweg gezeichnet, damit keine Kante entsteht)
+    for (let i = 0; i < 7; i++) {
+      const cx = Math.random() * W, cy = H * (0.12 + Math.random() * 0.76), r = 30 + Math.random() * 90, sy = 0.5 + Math.random() * 0.8, a = 0.05 + Math.random() * 0.07;
+      for (const off of [-W, 0, W]) {
+        x.save(); x.translate(cx + off, cy); x.scale(1, sy);
+        const g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(18,18,22,${a})`); g.addColorStop(1, 'rgba(18,18,22,0)');
+        x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, 6.3); x.fill(); x.restore();
+      }
+    }
     // Ideallinie mit Gummiabrieb
     const g = x.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.25, 'rgba(10,10,12,0.18)'); g.addColorStop(0.5, 'rgba(10,10,12,0.28)'); g.addColorStop(0.75, 'rgba(10,10,12,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
