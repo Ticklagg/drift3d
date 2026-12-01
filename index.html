@@ -36,22 +36,31 @@
 
   <!-- Menü -->
   <div class="menu open" id="menu">
+    <div class="mtop">
+      <span class="brand">DRIFT<b>3D</b></span>
+      <span class="tinfo" id="mNow"></span>
+      <span class="coins" id="mCoins">0</span>
+    </div>
     <div class="mp">
       <section data-s="home">
-        <div class="logo">DRIFT <b>3D</b></div>
-        <p class="mtag">Auto wählen, Strecke bauen, quer fahren.</p>
-        <button class="big go" data-go="drive" id="bDrive">Fahren</button>
-        <button class="big" id="bRestart" hidden>Neustart</button>
-        <button class="big" data-go="garage">Garage</button>
-        <button class="big" data-go="tracks">Strecken</button>
-        <button class="big" data-go="settings">Einstellungen</button>
-        <button class="big" data-go="controls">Steuerung</button>
-        <button class="big" id="bQuit" hidden>Beenden</button>
-        <p class="mnote" id="mNow"></p>
+        <div class="hero">
+          <span class="kicker">// Hauptmenü — v0.3</span>
+          <h1 class="logo">Drift<em>3D</em></h1>
+          <span class="jp">ドリフト・スリーディー</span>
+        </div>
+        <nav class="mainnav">
+          <button class="mi go" data-go="drive" id="bDrive"><span class="t">Fahren</span><span class="s">Training · Punkte · Rundenzeit</span></button>
+          <button class="mi" id="bRestart" hidden><span class="t">Neustart</span><span class="s">Zurück an die Startlinie</span></button>
+          <button class="mi" data-go="garage"><span class="t">Garage</span><span class="s">Autos · Tuning · Lack · Dyno</span></button>
+          <button class="mi" data-go="tracks"><span class="t">Strecken</span><span class="s">Kurs wählen oder selbst bauen</span></button>
+          <button class="mi" data-go="settings"><span class="t">Optionen</span><span class="s">Grafik · Ton · Tageszeit · Fahrwerk</span></button>
+          <button class="mi" data-go="controls"><span class="t">Steuerung</span><span class="s">Tastatur · Controller · Touch</span></button>
+          <button class="mi" id="bQuit" hidden><span class="t">Beenden</span><span class="s">Zurück zum Desktop</span></button>
+        </nav>
       </section>
 
       <section data-s="garage" hidden>
-        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Garage</h3><span class="coins" id="gCoins">0</span></div>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="02 / Garage">Garage</h3><span class="coins" id="gCoins" hidden>0</span></div>
         <div class="tabs" role="tablist">
           <button data-tab="cars" class="on">Autos</button><button data-tab="tune">Tuning</button><button data-tab="paint">Lack</button><button data-tab="dyno">Dyno</button>
         </div>
@@ -75,7 +84,7 @@
       </section>
 
       <section data-s="tracks" hidden>
-        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Strecken</h3></div>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="03 / Strecken">Strecken</h3></div>
         <div class="clist" id="tlist"></div>
         <button class="big" id="tNew">Neue Strecke bauen</button>
         <button class="big" id="tEdit">Gewählte Strecke bearbeiten</button>
@@ -83,7 +92,7 @@
       </section>
 
       <section data-s="settings" hidden>
-        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Einstellungen</h3></div>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="04 / Optionen">Optionen</h3></div>
         <div class="mrow"><button id="mGfx">Grafik: Hoch</button><button id="mOut">Konturen: an</button></div>
         <div class="mrow"><button id="mCam">Kamera: Folgen</button><button id="mFull">Vollbild</button></div>
         <div class="mrow"><button id="mTod">Tageszeit: Tag</button></div>
@@ -98,7 +107,7 @@
       </section>
 
       <section data-s="controls" hidden>
-        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3>Steuerung</h3></div>
+        <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="05 / Steuerung">Steuerung</h3></div>
         <div class="tabs" role="tablist">
           <button data-tab="kb" class="on">Tastatur</button><button data-tab="pad">Controller</button><button data-tab="touch">Touch</button><button data-tab="tips">Tipps</button>
         </div>
@@ -131,6 +140,7 @@
         </div>
       </section>
     </div>
+    <div class="mhints" id="mHints"></div>
   </div>
 
   <!-- Strecken-Editor -->

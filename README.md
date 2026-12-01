@@ -54,3 +54,6 @@ npm run dist       # baut dist/*.exe
 
 ## Steam
 Für Steam lädst du den Inhalt von `dist/win-unpacked/` über Steamworks (SteamPipe) hoch. Für Achievements und Overlay kannst du später `steamworks.js` in `electron/main.js` einbinden.
+
+## Schriften
+Anton, Barlow Condensed und IBM Plex Mono liegen in `assets/fonts/` (SIL Open Font License, Lizenztexte daneben).

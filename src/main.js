@@ -46,7 +46,7 @@ const score = new Score(); score.best = store.get('best', 0);
 const input = new Input(game, store.get('controls', null));
 const saveControls = () => store.set('controls', input.cfg);
 const sound = new Sound(); sound.setVolume(settings.vol);
-function addCoins(n) { coins += n; store.set('coins', coins); $('gCoins').textContent = fmtN(coins); }
+function addCoins(n) { coins += n; store.set('coins', coins); $('gCoins').textContent = $('mCoins').textContent = fmtN(coins); }
 
 // ---------- Autos ----------
 const carGroup = new THREE.Group(); scene.add(carGroup);
@@ -162,10 +162,10 @@ function show(sc) {
   const wasGarage = screen === 'garage'; screen = sc;
   document.querySelectorAll('.mp section').forEach(x => x.hidden = x.dataset.s !== sc);
   if (sc === 'tracks') renderTracks();
-  if (sc === 'home') { $('bDrive').textContent = started ? 'Weiter' : 'Fahren'; $('bRestart').hidden = !started; $('bQuit').hidden = !native; }
+  if (sc === 'home') { $('bDrive').querySelector('.t').textContent = started ? 'Weiter' : 'Fahren'; $('bRestart').hidden = !started; $('bQuit').hidden = !native; }
   if (sc === 'garage' && !wasGarage) enterGarage();
   if (sc === 'controls') renderControls();
-  camInit = false;
+  camInit = false; updHints(); requestAnimationFrame(paintRanges);
   const first = document.querySelector('.mp section:not([hidden]) button'); if (first && input.usingPad) first.focus();
 }
 function openMenu(sc = 'home') { paused = true; game.classList.add('paused'); $('menu').classList.add('open'); input.clear(); show(sc); }
@@ -177,7 +177,20 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 $('gOpen').onclick = () => openMenu();
 $('bRestart').onclick = () => { doReset(); closeMenu(); };
 $('bQuit').onclick = () => native && native.quit();
-function updNow() { $('mNow').textContent = 'Auto: ' + models[cur].name + ' · Strecke: ' + track.def.name + ' · ' + fmtN(coins) + ' Münzen'; }
+function updNow() { $('mNow').textContent = models[cur].name + '  /  ' + track.def.name + '  /  ' + ratedHp(statsOf(models[cur])) + ' PS'; $('mCoins').textContent = fmtN(coins); }
+// Tasten-Hinweise unten im Menü, je nach Eingabegerät
+let hintPad = null;
+function updHints() {
+  const pad = input.usingPad; hintPad = pad;
+  const k = (key, txt, cls) => `<span><kbd class="${cls || ''}">${key}</kbd>${txt}</span>`;
+  $('mHints').innerHTML = pad
+    ? k('↕', 'Wählen') + k('A', 'OK', 'pad a') + k('B', 'Zurück', 'pad b') + (started ? k('☰', 'Weiter') : '')
+    : k('↑↓', 'Wählen') + k('Enter', 'OK') + k('Esc', 'Zurück') + k('F', 'Vollbild');
+}
+// Schieberegler: gefüllten Teil einfärben
+const paintRange = el => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
+document.addEventListener('input', e => { if (e.target.type === 'range') paintRange(e.target); });
+const paintRanges = () => document.querySelectorAll('input[type=range]').forEach(paintRange);
 // Reiter (Garage und Steuerung)
 document.querySelectorAll('.tabs').forEach(bar => bar.addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
@@ -463,6 +476,7 @@ function loop(t) {
   const K = input.poll(); handleActions();
   if (editor.isOpen) { sound.update(0, 0, 0, false); return; }
   const inGarage = paused && screen === 'garage';
+  if (paused && hintPad !== input.usingPad) updHints();
   if (!paused) {
     acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
     score.update(dt, car, track);
@@ -501,7 +515,7 @@ function loop(t) {
   const sel = store.get('trackSel', 'p1');
   selectTrack(allTracks().find(t => t.id === sel) || PRESETS[0]);
   const n = store.get('car', null); let i = models.findIndex(x => x.name === n && owned.has(x.name)); setCar(i >= 0 ? i : 0);
-  syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins);
+  syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins); updNow();
   game.classList.add('paused'); show('home');
   game.addEventListener('pointerdown', () => sound.init(), { once: true });
   $('msg').remove();
