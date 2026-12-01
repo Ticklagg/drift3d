@@ -47,7 +47,7 @@ export class Car {
     if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
     if (brake) {
       if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * mu * Nf * 0.75 * K.brake; FxR += -sg * mu * Nr * 0.55 * K.brake; }
-      else FxR = c.u > -6 ? -3500 * K.brake : 0; // Rückwärtsgang, max ~20 km/h
+      else FxR = c.u > -14 ? -6500 * K.brake : 0; // Rückwärtsgang, max ~50 km/h
     }
     let muR = mu * P.rear * this.rearF;
     if (K.hb) { FxR = -Math.sign(c.u) * muR * Nr * 0.5; muR *= 0.7; }
@@ -68,10 +68,10 @@ export class Car {
       if (c.drift && P.assist > 0) {
         // Zielwinkel: in die Kurve lenken = mehr Winkel, dagegen = raus
         const side = Math.sign(be), into = -Math.sign(steerIn) === side ? Math.abs(steerIn) : 0, out = -Math.sign(steerIn) === -side ? Math.abs(steerIn) : 0;
-        let mag = gas ? 0.5 + 0.25 * into - 0.48 * out : 0; if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
+        let mag = gas && !K.hb ? 0.5 + 0.25 * into - 0.48 * out : 0; if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
         c.bT += (side * mag - c.bT) * Math.min(1, dt * 3);
         ra = ra * (1 - 0.75 * P.assist) + P.assist * (9 * (be - c.bT) + 2.5 * dbe);
-        if (gas && spd < c.dSpd) c.u += P.assist * 2.5 * P.pow * this.carPow * dt;
+        if (gas && !K.hb && spd < c.dSpd) c.u += P.assist * 2.5 * P.pow * this.carPow * dt; // Handbremse: Hinterräder blockiert, kein Vortrieb
       } else { ra += P.assist * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; }
     } else c.bPrev = 0;
     c.u += ax * dt; c.v += ay * dt; c.r += ra * dt;

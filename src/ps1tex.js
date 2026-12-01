@@ -1,0 +1,118 @@
+// Handgemachte Pixel-Texturen im PS1-Stil: klein (16–128 px), wenige Farben, keine Glättung.
+import * as THREE from 'three';
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+export function pix(w, h, draw, rep = [1, 1], seed = 1) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; draw(x, w, h, rng(seed));
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.anisotropy = 4;
+  return t;
+}
+const P = (x, c, X, Y, w = 1, h = 1) => { x.fillStyle = c; x.fillRect(X, Y, w, h); };
+const pick = (R, a) => a[Math.floor(R() * a.length)];
+
+// Gras: vier Grüntöne, Halme als 1x2-Pixel
+export const grassTex = () => pix(64, 64, (x, W, H, R) => {
+  P(x, '#4f8a37', 0, 0, W, H);
+  for (let i = 0; i < 900; i++) P(x, pick(R, ['#467d31', '#5a9940', '#3f722c', '#64a447']), R() * W | 0, R() * H | 0);
+  for (let i = 0; i < 140; i++) { const X = R() * W | 0, Y = R() * H | 0; P(x, '#356126', X, Y, 1, 2); P(x, '#73b252', X, Y - 1); }
+  for (let i = 0; i < 6; i++) { const X = R() * W | 0, Y = R() * H | 0; P(x, pick(R, ['#e9e27a', '#f2f0ea', '#d86fa0']), X, Y); }
+}, [1, 1], 7);
+
+// Asphalt pro Streckenbreite: 64 px = 10 m entlang, 128 px quer, Linien eingebacken
+export function asphaltPix(TW) {
+  return pix(64, 128, (x, W, H, R) => {
+    P(x, '#4a4c52', 0, 0, W, H);
+    for (let i = 0; i < 1400; i++) P(x, pick(R, ['#43454b', '#525459', '#3d3f44', '#57595e']), R() * W | 0, R() * H | 0);
+    // Gummiabrieb in der Mitte (gerastert)
+    for (let y = 0; y < H; y++) { const d = Math.abs(y / H - 0.5); if (d < 0.28) for (let X = 0; X < W; X++) if (R() < 0.35 - d) P(x, '#3a3b40', X, y); }
+    // Risse
+    for (let i = 0; i < 4; i++) { let X = R() * W | 0, Y = 12 + R() * (H - 24) | 0; for (let k = 0; k < 10; k++) { P(x, '#2f3034', X, Y); X = (X + 1) % W; if (R() < 0.4) Y += R() < 0.5 ? 1 : -1; } }
+    // Linien
+    const pxm = H / TW, lw = Math.max(1, Math.round(0.22 * pxm)), off = Math.max(1, Math.round(0.35 * pxm));
+    P(x, '#e8e6dc', 0, off, W, lw); P(x, '#e8e6dc', 0, H - off - lw, W, lw);
+    P(x, '#e8e6dc', 0, (H >> 1) - 1, 19, 2);
+    for (let i = 0; i < 40; i++) P(x, '#9fa0a0', R() * W | 0, R() < 0.5 ? off + (R() * lw | 0) : H - off - lw + (R() * lw | 0));
+  }, [1, 1], 11);
+}
+
+// Curbs: rot/weiße Blöcke, dunkle Fugen. 32 px = 5 m
+export const curbTex = () => pix(32, 8, (x, W, H, R) => {
+  P(x, '#cf2f28', 0, 0, 16, H); P(x, '#efede5', 16, 0, 16, H);
+  for (let i = 0; i < 40; i++) { const X = R() * W | 0; P(x, X < 16 ? '#b52923' : '#d9d6cc', X, R() * H | 0); }
+  P(x, '#2a2b30', 0, H - 1, W, 1); P(x, '#00000033', 15, 0, 1, H); P(x, '#00000033', 31, 0, 1, H);
+}, [1, 1], 3);
+
+export const gravelTex = () => pix(32, 32, (x, W, H, R) => {
+  P(x, '#bba982', 0, 0, W, H);
+  for (let i = 0; i < 260; i++) { const c = pick(R, ['#a8966f', '#cdbd96', '#958564', '#ddd0ad']); const X = R() * W | 0, Y = R() * H | 0; P(x, c, X, Y, R() < 0.3 ? 2 : 1, 1); }
+}, [1, 1], 5);
+
+// Reifen: hellgrau, damit die Instanzfarbe (schwarz/gelb/weiß) durchkommt
+export const tireTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#d8d8d8', 0, 0, W, H);
+  for (let y = 0; y < H; y += 3) P(x, '#9a9a9a', 0, y, W, 1);
+  for (let i = 0; i < 20; i++) P(x, '#bcbcbc', R() * W | 0, R() * H | 0);
+  P(x, '#7a7a7a', 0, 0, W, 1); P(x, '#7a7a7a', 0, H - 1, W, 1);
+}, [3, 1], 9);
+
+export const metalTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#5d636c', 0, 0, W, H);
+  for (let i = 0; i < 40; i++) P(x, pick(R, ['#545a62', '#69707a', '#4a5058']), R() * W | 0, R() * H | 0);
+  P(x, '#7d8590', 0, 0, 1, H);
+  for (let i = 0; i < 4; i++) P(x, '#8a5a3a', R() * W | 0, R() * H | 0); // Rostflecken
+}, [1, 2], 13);
+
+export const concreteTex = () => pix(32, 32, (x, W, H, R) => {
+  P(x, '#a9adb3', 0, 0, W, H);
+  for (let i = 0; i < 260; i++) P(x, pick(R, ['#9da1a8', '#b4b8bd', '#93979e']), R() * W | 0, R() * H | 0);
+  P(x, '#85898f', 0, 15, W, 1); P(x, '#85898f', 15, 0, 1, 15); P(x, '#85898f', 7, 16, 1, 16);
+}, [4, 1], 17);
+
+export const rockTex = () => pix(32, 32, (x, W, H, R) => {
+  P(x, '#6f7a66', 0, 0, W, H);
+  for (let i = 0; i < 300; i++) P(x, pick(R, ['#66705e', '#7a856f', '#5c6555', '#88927a']), R() * W | 0, R() * H | 0);
+  for (let i = 0; i < 5; i++) { let X = R() * W | 0, Y = R() * H | 0; for (let k = 0; k < 7; k++) { P(x, '#4d5547', X, Y); Y = (Y + 1) % H; X += R() < 0.5 ? 1 : 0; } }
+}, [3, 3], 19);
+
+// Nadeln/Laub: hell, Instanzfarbe färbt ein
+export const needleTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#c8c8c8', 0, 0, W, H);
+  for (let i = 0; i < 70; i++) P(x, pick(R, ['#a8a8a8', '#e2e2e2', '#949494']), R() * W | 0, R() * H | 0);
+  for (let y = 2; y < H; y += 4) for (let X = 0; X < W; X += 2) P(x, '#9c9c9c', X + (y & 2 ? 1 : 0), y);
+}, [2, 2], 23);
+export const barkTex = () => pix(8, 16, (x, W, H, R) => {
+  P(x, '#cfcfcf', 0, 0, W, H);
+  for (let X = 0; X < W; X += 3) P(x, '#9a9a9a', X, 0, 1, H);
+  for (let i = 0; i < 14; i++) P(x, '#b0b0b0', R() * W | 0, R() * H | 0);
+}, [2, 3], 29);
+
+export const roofTex = () => pix(16, 16, (x, W, H) => {
+  P(x, '#d9342c', 0, 0, W, H);
+  for (let X = 0; X < W; X += 4) { P(x, '#b42a23', X, 0, 1, H); P(x, '#ee5a50', X + 1, 0, 1, H); }
+}, [12, 3], 31);
+
+// Werbetafel mit Pixelschrift
+export function signTex(text, bg, fg, w = 64, h = 16) {
+  return pix(w, h, (x) => {
+    P(x, bg, 0, 0, w, h); P(x, fg, 0, 0, w, 1); P(x, fg, 0, h - 1, w, 1);
+    x.fillStyle = fg; x.font = `bold ${h - 5}px monospace`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 1);
+  }, [1, 1], text.length);
+}
+// Richtungspfeile für Kurven (gelb/schwarz)
+export const chevronTex = () => pix(32, 16, (x, W, H) => {
+  P(x, '#16181d', 0, 0, W, H);
+  x.fillStyle = '#ffd400';
+  for (let k = 0; k < 3; k++) { const o = 2 + k * 10; for (let y = 0; y < H; y++) { const dx = Math.abs(y - H / 2 + 0.5) | 0; x.fillRect(o + dx, y, 4, 1); } }
+}, [1, 1], 37);
+export const hayTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#d8b860', 0, 0, W, H);
+  for (let i = 0; i < 80; i++) P(x, pick(R, ['#c4a24c', '#e8cc78', '#b8963f']), R() * W | 0, R() * H | 0, 2, 1);
+}, [2, 1], 41);
+export const woodTex = () => pix(16, 16, (x, W, H, R) => {
+  P(x, '#8a5a32', 0, 0, W, H);
+  for (let y = 0; y < H; y += 4) P(x, '#6b4325', 0, y, W, 1);
+  for (let i = 0; i < 30; i++) P(x, '#9c6a3d', R() * W | 0, R() * H | 0, 2, 1);
+}, [2, 2], 43);

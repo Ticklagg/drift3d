@@ -1,5 +1,6 @@
 // Low-Poly-Wald: gestufte Tannen, kahle Kiefern, Baumstümpfe, umgefallene Stämme. Laub wiegt im Wind.
 import * as THREE from 'three';
+import { needleTex, barkTex } from './ps1tex.js';
 
 export const WIND = { value: 0 };
 
@@ -8,9 +9,13 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 10139
 
 // Mehrere Geometrien (mit Matrix) zu einer flach schattierten Geometrie zusammenfügen
 function merge(parts) {
-  const pos = [];
-  for (const [g, m] of parts) { const ng = g.index ? g.toNonIndexed() : g.clone(); ng.applyMatrix4(m); pos.push(...ng.attributes.position.array); ng.dispose(); g.dispose(); }
-  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.computeVertexNormals();
+  const pos = [], uv = [];
+  for (const [g, m] of parts) {
+    const ng = g.index ? g.toNonIndexed() : g.clone(); ng.applyMatrix4(m); pos.push(...ng.attributes.position.array);
+    if (ng.attributes.uv) uv.push(...ng.attributes.uv.array); else for (let i = 0; i < ng.attributes.position.count; i++) uv.push(0, 0);
+    ng.dispose(); g.dispose();
+  }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); out.computeVertexNormals();
   return out;
 }
 const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
@@ -71,8 +76,8 @@ function windify(mat, amt) {
   mat.customProgramCacheKey = () => 'wind' + amt;
   return mat;
 }
-export const folMat = windify(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 0.0012);
-export const trunkMat = windify(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 0.0005);
+export const folMat = windify(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, map: needleTex() }), 0.0012);
+export const trunkMat = windify(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, map: barkTex() }), 0.0005);
 
 // Geometrien einmal bauen und für alle Strecken wiederverwenden
 let GEO = null;
@@ -90,19 +95,19 @@ const trunkCol = (C, R) => C.setHSL(0.025 + R() * 0.035, 0.68, 0.36 + R() * 0.08
 export function addForest(TG, spots, seed = 1) {
   const G = geos(), R = rng(seed + spots.length), groups = {};
   const put = (key, geo, mat, item) => { (groups[key] || (groups[key] = { geo, mat, items: [] })).items.push(item); };
-  for (const [x, z] of spots) {
+  for (const [x, z, y = 0] of spots) {
     const r = R(), rot = R() * Math.PI * 2;
-    if (r < 0.7) { const v = Math.floor(R() * 3), s = 0.7 + R() * 0.6; put('pf' + v, G.pines[v].fol, folMat, { x, z, rot, s, col: 'f' }); put('pt' + v, G.pines[v].trunk, trunkMat, { x, z, rot, s, col: 't' }); }
-    else if (r < 0.82) { const v = Math.floor(R() * 2), s = 0.85 + R() * 0.3; put('df' + v, G.dead[v].fol, folMat, { x, z, rot, s, col: 'f' }); put('dt' + v, G.dead[v].trunk, trunkMat, { x, z, rot, s, col: 't' }); }
-    else if (r < 0.92) put('st', G.stump, trunkMat, { x, z, rot, s: 0.8 + R() * 0.5, col: 't' });
-    else put('lg', G.log, trunkMat, { x, z, rot, s: 0.8 + R() * 0.4, col: 't' });
+    if (r < 0.7) { const v = Math.floor(R() * 3), s = 0.7 + R() * 0.6; put('pf' + v, G.pines[v].fol, folMat, { x, y, z, rot, s, col: 'f' }); put('pt' + v, G.pines[v].trunk, trunkMat, { x, y, z, rot, s, col: 't' }); }
+    else if (r < 0.82) { const v = Math.floor(R() * 2), s = 0.85 + R() * 0.3; put('df' + v, G.dead[v].fol, folMat, { x, y, z, rot, s, col: 'f' }); put('dt' + v, G.dead[v].trunk, trunkMat, { x, y, z, rot, s, col: 't' }); }
+    else if (r < 0.92) put('st', G.stump, trunkMat, { x, y, z, rot, s: 0.8 + R() * 0.5, col: 't' });
+    else put('lg', G.log, trunkMat, { x, y, z, rot, s: 0.8 + R() * 0.4, col: 't' });
   }
   const d = new THREE.Object3D(), C = new THREE.Color();
   for (const g of Object.values(groups)) {
     const im = new THREE.InstancedMesh(g.geo, g.mat, g.items.length);
     // Farben paarweise gleich halten: gleicher Zufall pro Baum über Position
     g.items.forEach((it, k) => {
-      d.position.set(it.x, 0, it.z); d.rotation.set(0, it.rot, 0); d.scale.setScalar(it.s); d.updateMatrix(); im.setMatrixAt(k, d.matrix);
+      d.position.set(it.x, it.y || 0, it.z); d.rotation.set(0, it.rot, 0); d.scale.setScalar(it.s); d.updateMatrix(); im.setMatrixAt(k, d.matrix);
       const RR = rng(Math.floor(it.x * 73 + it.z * 31) + (it.col === 'f' ? 7 : 3));
       im.setColorAt(k, it.col === 'f' ? folCol(C, RR) : trunkCol(C, RR));
     });

@@ -61,7 +61,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     // im Schiebebetrieb gelegentlich Nachverbrennung
     const overrun = thr < 0.08 && rpm > 2600;
     let amp = (0.32 + 0.68 * thr) * this.cylVar[idx] * (0.94 + Math.random() * 0.12);
-    if (overrun) { amp *= 0.55; if (this.lift > 0 && Math.random() < 0.09 + 0.12 * this.lift) { this.pop = 0.6 + Math.random() * 0.6; } }
+    if (overrun) { amp *= 0.55; if (this.lift > 0 && Math.random() < 0.09 + 0.12 * this.lift) { this.pop = 0.6 + Math.random() * 0.6; this.port.postMessage('pop'); } }
     this.pulses.push({ t: 0, a: amp, n: 0.25 + 0.35 * thr });
     if (this.pulses.length > 8) this.pulses.shift();
   }

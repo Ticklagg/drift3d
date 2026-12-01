@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { noiseTex, canvasTex } from './gfx.js';
 import { addForest, folMat, trunkMat } from './trees.js';
+import { grassTex, asphaltPix, curbTex, gravelTex, tireTex, metalTex, concreteTex, rockTex, roofTex } from './ps1tex.js';
+import { addDeco } from './deco.js';
 
 // ---------- Tageszeit: 0 = Tag, 0.5 = Abend, 1 = Nacht ----------
 const KEYS = [
@@ -50,18 +52,6 @@ export function createWorld(scene) {
   sun.shadow.bias = -0.0006;
   scene.add(sun, sun.target);
 
-  // Gras mit Mähstreifen
-  const grassMat = new THREE.MeshLambertMaterial({ map: noiseTex('#5f9a45', 0.25, 2600, 220) });
-  grassMat.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWP;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-    float stp=step(0.5,fract((vWP.x+vWP.z)*0.0707));
-    vec2 cel=floor(vWP.xz/14.0);float nz=fract(sin(dot(cel,vec2(12.9898,78.233)))*43758.5453);
-    diffuseColor.rgb*=0.9+0.12*stp+0.1*(nz-0.5);`);
-  };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), grassMat);
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-
   const mountains = new THREE.Group(); scene.add(mountains);
   // Echte Lichter für die Laternen in Autonähe (feste Anzahl, damit keine Shader neu gebaut werden)
   const lampLights = [];
@@ -76,7 +66,7 @@ export function createWorld(scene) {
     scene.fog.color.setRGB(...e.fog); scene.fog.near = e.fogN; scene.fog.far = e.fogF;
     hemi.intensity = e.hemi; hemi.color.setRGB(...e.hSky); hemi.groundColor.setRGB(...e.hGnd);
     sun.intensity = e.sun; sun.color.setRGB(...e.sCol);
-    grassMat.color.setScalar(lerp(1, 0.75, U.night.value));
+    const gk = lerp(1, 0.75, U.night.value); terrainMat.color.setScalar(gk); vergeMat.color.setScalar(gk);
     if (TG && TG.userData.lampMat) {
       const a = e.lamps, L = TG.userData;
       L.lampMat.color.setRGB(lerp(0.55, 1, a), lerp(0.55, 0.88, a), lerp(0.55, 0.62, a));
@@ -98,48 +88,26 @@ export function createWorld(scene) {
 
 // ---------- Materialien ----------
 const vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const gravelMat = new THREE.MeshLambertMaterial({ map: noiseTex('#c4b38a', 0.5, 5000, 1), side: THREE.DoubleSide });
-gravelMat.map.repeat.set(1, 1);
-const SHARED = new Set([vc, gravelMat, folMat, trunkMat]);
+const gravelMat = new THREE.MeshLambertMaterial({ map: gravelTex(), side: THREE.DoubleSide }); gravelMat.map.repeat.set(1, 2);
+const curbMat = new THREE.MeshLambertMaterial({ map: curbTex(), side: THREE.DoubleSide });
+const terrainTex = grassTex(); terrainTex.repeat.set(700, 700);
+const terrainMat = new THREE.MeshLambertMaterial({ map: terrainTex, vertexColors: true });
+const vergeMat = new THREE.MeshLambertMaterial({ map: grassTex(), vertexColors: true, side: THREE.DoubleSide });
+const tireMat = new THREE.MeshLambertMaterial({ map: tireTex() });
+const metalMat = new THREE.MeshLambertMaterial({ map: metalTex() });
+const concMat = new THREE.MeshLambertMaterial({ map: concreteTex() });
+const rockMat = new THREE.MeshLambertMaterial({ map: rockTex(), flatShading: true, vertexColors: true });
+const roofMat = new THREE.MeshLambertMaterial({ map: roofTex() });
+const SHARED = new Set([vc, gravelMat, curbMat, terrainMat, vergeMat, tireMat, metalMat, concMat, rockMat, roofMat, folMat, trunkMat]);
+
+// Geländehöhe: flach an der Strecke, außen Hügel und Senken
+function makeHeight(tr) {
+  const { WALL } = tr, smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const n = (x, z) => Math.sin(x * 0.0091 + 1.3) * Math.cos(z * 0.0083 - 0.7) * 0.55 + Math.sin(x * 0.023 + z * 0.017) * 0.28 + Math.sin(-x * 0.051 + z * 0.044 + 2.1) * 0.12 + Math.sin(x * 0.11 - z * 0.09) * 0.05;
+  return (x, z, d) => { if (d === undefined) d = tr.nearest(x, z).d; const s = smooth(WALL + 25, WALL + 160, d); return s * (n(x, z) * 46 + 12) + smooth(WALL + 8, WALL + 40, d) * Math.sin(x * 0.07) * Math.cos(z * 0.06) * 0.8; };
+}
 const glowTex = canvasTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,230,180,0.6)'); g.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
 const poolTex = canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,150,0.9)'); g.addColorStop(0.5, 'rgba(255,190,110,0.35)'); g.addColorStop(1, 'rgba(255,170,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
-
-// Asphalt-Textur pro Strecke: u = 10 m entlang, v = quer über die Breite. Linien sind eingebacken.
-function asphaltTex(TW) {
-  const W = 512, H = 1024, pxm = H / TW;
-  const t = canvasTex(W, H, (x) => {
-    x.fillStyle = '#45474d'; x.fillRect(0, 0, W, H);
-    // Gesteinskörnung: feine runde Körner, keine eckigen Blöcke
-    for (let i = 0; i < 30000; i++) {
-      const v = Math.random(); x.fillStyle = v < 0.55 ? `rgba(0,0,0,${0.06 + Math.random() * 0.1})` : `rgba(255,255,255,${0.025 + Math.random() * 0.05})`;
-      x.beginPath(); x.arc(Math.random() * W, Math.random() * H, 0.5 + Math.random() * 0.9, 0, 6.3); x.fill();
-    }
-    // Weiche, unregelmäßige Flecken (über den Kachelrand hinweg gezeichnet, damit keine Kante entsteht)
-    for (let i = 0; i < 7; i++) {
-      const cx = Math.random() * W, cy = H * (0.12 + Math.random() * 0.76), r = 30 + Math.random() * 90, sy = 0.5 + Math.random() * 0.8, a = 0.05 + Math.random() * 0.07;
-      for (const off of [-W, 0, W]) {
-        x.save(); x.translate(cx + off, cy); x.scale(1, sy);
-        const g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(18,18,22,${a})`); g.addColorStop(1, 'rgba(18,18,22,0)');
-        x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, 6.3); x.fill(); x.restore();
-      }
-    }
-    // Ideallinie mit Gummiabrieb
-    const g = x.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.25, 'rgba(10,10,12,0.18)'); g.addColorStop(0.5, 'rgba(10,10,12,0.28)'); g.addColorStop(0.75, 'rgba(10,10,12,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    // Längsrisse
-    x.strokeStyle = 'rgba(15,15,18,0.5)'; x.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) { let px = Math.random() * W, py = H * (0.1 + Math.random() * 0.8); x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += 10 + Math.random() * 20; py += (Math.random() - 0.5) * 14; x.lineTo(px, py); } x.stroke(); }
-    // Randlinien (weiß, durchgezogen) und Mittellinie (gestrichelt, 3 m an / 7 m aus)
-    const lineCol = 'rgba(240,238,230,0.92)';
-    x.fillStyle = lineCol; x.fillRect(0, 0.35 * pxm, W, 0.22 * pxm); x.fillRect(0, H - 0.57 * pxm, W, 0.22 * pxm);
-    x.fillRect(0, H / 2 - 0.08 * pxm, W * 0.3, 0.16 * pxm);
-    // Linien leicht abgefahren
-    for (let i = 0; i < 1800; i++) { x.fillStyle = 'rgba(69,71,77,0.6)'; const yy = Math.random() < 0.5 ? 0.35 * pxm + Math.random() * 0.22 * pxm : H - 0.57 * pxm + Math.random() * 0.22 * pxm; x.fillRect(Math.random() * W, yy, 2, 2); }
-  });
-  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 8;
-  return t;
-}
 
 // Streifen entlang der Strecke von Versatz o1 bis o2, Höhe y1 (innen) bis y2 (außen)
 function strip(tr, o1, o2, y1, y2, col, mat, grp, uLen = 10) {
@@ -164,15 +132,14 @@ export function buildTrack(scene, tr, old, world) {
   const TG = new THREE.Group(); scene.add(TG);
   const { T, N, NRM, TW, WALL, bb } = tr, hw = TW / 2;
   // Fahrbahn
-  strip(tr, hw, -hw, 0.06, 0.06, () => 0xffffff, new THREE.MeshLambertMaterial({ map: asphaltTex(TW), side: THREE.DoubleSide }), TG);
+  strip(tr, hw, -hw, 0.06, 0.06, () => 0xffffff, new THREE.MeshLambertMaterial({ map: asphaltPix(TW), side: THREE.DoubleSide }), TG);
   // Erhöhte Curbs (rot/weiß), außen leicht ansteigend, plus dunkle Kante
-  const curb = i => ((i >> 1) & 1) ? 0xd9302a : 0xf4f2ec;
   for (const s of [1, -1]) {
-    strip(tr, s * hw, s * (hw + 1.5), 0.06, 0.17, curb, vc, TG);
+    strip(tr, s * hw, s * (hw + 1.5), 0.06, 0.17, () => 0xffffff, curbMat, TG, 5);
     strip(tr, s * (hw + 1.5), s * (hw + 1.62), 0.17, 0.05, () => 0x2a2b30, vc, TG);
     // Grasnarbe zwischen Curb und Kiesbett
-    strip(tr, s * (hw + 1.62), s * (hw + 3.2), 0.05, 0.05, i => (i % 6 < 3) ? 0x5c9a40 : 0x67a64a, vc, TG);
-    strip(tr, s * (hw + 3.2), s * WALL, 0.045, 0.045, () => 0xffffff, gravelMat, TG, 6);
+    strip(tr, s * (hw + 1.62), s * (hw + 3.2), 0.05, 0.05, i => (i % 6 < 3) ? 0xffffff : 0xe6f0e0, vergeMat, TG, 2);
+    strip(tr, s * (hw + 3.2), s * WALL, 0.045, 0.045, () => 0xffffff, gravelMat, TG, 3);
   }
   // Startaufstellung: weiße Startkästen
   {
@@ -192,7 +159,7 @@ export function buildTrack(scene, tr, old, world) {
   {
     const geo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 10), cnt = [];
     for (let i = 0; i < N; i++) for (const s of [1, -1]) cnt.push([T[i][0] + NRM[i][0] * WALL * s, T[i][1] + NRM[i][1] * WALL * s, i]);
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), cnt.length), d = new THREE.Object3D(), C = new THREE.Color();
+    const im = new THREE.InstancedMesh(geo, tireMat, cnt.length), d = new THREE.Object3D(), C = new THREE.Color();
     cnt.forEach((p, k) => { d.position.set(p[0], 0.52, p[1]); d.updateMatrix(); im.setMatrixAt(k, d.matrix); im.setColorAt(k, C.set((p[2] % 8 < 4) ? 0x23252b : ((p[2] >> 2) % 4 === 1 ? 0xffd400 : 0xf2f0ea))); });
     im.castShadow = im.receiveShadow = true; TG.add(im);
   }
@@ -208,7 +175,7 @@ export function buildTrack(scene, tr, old, world) {
       posts.push({ bx, bz, hx, hz, ang: Math.atan2(hz - bz, hx - bx) }); heads.push({ x: hx, y: 7.6, z: hz });
     }
     const n = posts.length, d = new THREE.Object3D();
-    const metal = new THREE.MeshLambertMaterial({ color: 0x3b3f47 });
+    const metal = metalMat;
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 8, 8), metal, n);
     const base = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.38, 0.45, 0.6, 8), new THREE.MeshLambertMaterial({ color: 0x8d939c }), n);
     const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 0.12), metal, n);
@@ -237,15 +204,32 @@ export function buildTrack(scene, tr, old, world) {
     pools.visible = false; pools.renderOrder = 2; TG.add(pools);
     Object.assign(TG.userData, { heads, lampMat, halo, pools });
   }
-  // Bäume im Low-Poly-Stil (siehe trees.js)
+  // Gelände: 2,4 km Fläche mit Hügeln, Farbe nach Höhe
+  const hAt = makeHeight(tr);
+  const cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
+  {
+    const geo = new THREE.PlaneGeometry(2400, 2400, 140, 140); geo.rotateX(-Math.PI / 2); geo.translate(cx, 0, cz);
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), C = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), h = hAt(x, z); p.setY(i, h);
+      const k = Math.random() * 0.06;
+      if (h > 34) C.setRGB(0.78 + k, 0.76 + k, 0.62 + k); else if (h > 18) C.setRGB(0.95 + k, 0.92 + k, 0.62); else if (h < -6) C.setRGB(0.72, 0.85 + k, 0.7); else C.setRGB(0.92 + k, 1, 0.9 + k);
+      col.set([C.r, C.g, C.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, terrainMat); ground.receiveShadow = true; TG.add(ground);
+  }
+  // Bäume im Low-Poly-Stil (siehe trees.js), stehen auf dem Gelände
   {
     const spots = []; let tries = 0;
-    while (spots.length < 340 && tries++ < 8000) {
-      const x = bb[0] - 110 + Math.random() * (bb[2] - bb[0] + 220), z = bb[1] - 110 + Math.random() * (bb[3] - bb[1] + 220);
-      if (tr.nearest(x, z).d > WALL + 6) spots.push([x, z]);
+    while (spots.length < 420 && tries++ < 9000) {
+      const x = bb[0] - 180 + Math.random() * (bb[2] - bb[0] + 360), z = bb[1] - 180 + Math.random() * (bb[3] - bb[1] + 360);
+      const d = tr.nearest(x, z).d;
+      if (d > WALL + 6) spots.push([x, z, hAt(x, z, d) - 0.2]);
     }
     addForest(TG, spots, Math.round(tr.length));
   }
+  addDeco(TG, tr, hAt);
   // Start-Portal, Zielflagge, Tribüne
   {
     const a = T[0], ang = Math.atan2(T[1][1] - a[1], T[1][0] - a[0]);
@@ -259,11 +243,11 @@ export function buildTrack(scene, tr, old, world) {
     const ct = canvasTex(16, 144, (x) => { for (let i = 0; i < 9; i++) { x.fillStyle = (i & 1) ? '#111' : '#fff'; x.fillRect(0, i * 16, 8, 16); x.fillStyle = (i & 1) ? '#fff' : '#111'; x.fillRect(8, i * 16, 8, 16); } }, { magFilter: THREE.NearestFilter });
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(2, TW), new THREE.MeshLambertMaterial({ map: ct })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.08; grp.add(fl);
     const tri = new THREE.Group(); tri.position.set(40, 0, -(WALL + 9)); grp.add(tri);
-    for (let k = 0; k < 5; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(46, 1, 2.2), new THREE.MeshLambertMaterial({ color: k % 2 ? 0x9aa3ad : 0xb7bec6 })); s.position.set(0, 0.5 + k, -k * 2.2); s.castShadow = s.receiveShadow = true; tri.add(s); }
+    for (let k = 0; k < 5; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(46, 1, 2.2), concMat); s.position.set(0, 0.5 + k, -k * 2.2); s.castShadow = s.receiveShadow = true; tri.add(s); }
     const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.9, 0.4), new THREE.MeshLambertMaterial(), 180), d = new THREE.Object3D(), C = new THREE.Color();
     for (let k = 0; k < 180; k++) { const row = k % 5; d.position.set(-22 + Math.random() * 44, 1.45 + row, -row * 2.2 + 0.2); d.updateMatrix(); crowd.setMatrixAt(k, d.matrix); crowd.setColorAt(k, C.setHSL(Math.random(), 0.6, 0.55)); }
     tri.add(crowd); TG.userData.crowd = crowd;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(48, 0.4, 12), new THREE.MeshLambertMaterial({ color: 0xe0322b })); roof.position.set(0, 8.5, -4.5); roof.castShadow = true; tri.add(roof);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(48, 0.4, 12), roofMat); roof.position.set(0, 8.5, -4.5); roof.castShadow = true; tri.add(roof);
     // Flutlicht unter dem Tribünendach
     const fm = new THREE.MeshBasicMaterial({ color: 0xfff4dc });
     for (const xx of [-16, -5, 5, 16]) { const f = new THREE.Mesh(new THREE.BoxGeometry(2, 0.15, 0.6), fm); f.position.set(xx, 8.22, 1); tri.add(f); }
@@ -272,11 +256,15 @@ export function buildTrack(scene, tr, old, world) {
   // Berge rund um die Strecke
   if (world) {
     const mg = world.mountains; mg.traverse(o => { if (o.geometry) o.geometry.dispose(); }); mg.clear();
-    const cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2, R = Math.max(bb[2] - bb[0], bb[3] - bb[1]) / 2 + 420;
+    const R = Math.max(bb[2] - bb[0], bb[3] - bb[1]) / 2 + 520;
     for (let i = 0; i < 18; i++) {
       const a = i / 18 * Math.PI * 2, r = R + Math.random() * 120, h = 90 + Math.random() * 120;
-      const mt = new THREE.Mesh(new THREE.ConeGeometry(h * 1.3, h, 6), new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(0.36, 0.2, 0.32 + Math.random() * 0.08), flatShading: true }));
-      mt.position.set(cx + Math.cos(a) * r, h / 2 - 2, cz + Math.sin(a) * r); mt.rotation.y = Math.random(); mg.add(mt);
+      const g = new THREE.ConeGeometry(h * 1.3, h, 7, 3); const gp = g.attributes.position, gc = new Float32Array(gp.count * 3);
+      for (let k = 0; k < gp.count; k++) { const yy = (gp.getY(k) + h / 2) / h; if (yy > 0.02 && yy < 0.98) { gp.setX(k, gp.getX(k) * (0.85 + Math.random() * 0.3)); gp.setZ(k, gp.getZ(k) * (0.85 + Math.random() * 0.3)); } gc.set(yy > 0.8 ? [1.6, 1.6, 1.6] : [0.9 + yy * 0.3, 0.95 + yy * 0.2, 0.9], k * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(gc, 3)); g.computeVertexNormals();
+      const mt = new THREE.Mesh(g, rockMat);
+      const mx = cx + Math.cos(a) * r, mz = cz + Math.sin(a) * r;
+      mt.position.set(mx, h / 2 + hAt(mx, mz) - 4, mz); mt.rotation.y = Math.random(); mg.add(mt);
     }
   }
   return TG;

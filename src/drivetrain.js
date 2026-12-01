@@ -25,6 +25,7 @@ export class Drivetrain {
     // Anfahren: Kupplung schleift
     if (car.speed < 7 && gas > 0.05) target = Math.max(target, 1800 + 3400 * gas * (1 - car.speed / 7));
     if (!gas && car.speed < 1) target = this.idle;
+    if (K.hb && car.speed > 2) target = this.idle + gas * (this.red - this.idle) * 0.95; // Hinterräder blockiert, Motor dreht frei
     // Zwischengas beim Runterschalten: kurz hochdrehen
     const up = target > this.rpm;
     const rate = up ? (gas ? 9500 : 6000) : (gas ? 6000 : 3800);

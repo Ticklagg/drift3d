@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { toon, OUT_MAT, outlines } from './gfx.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
 export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'Rot'], ['#1f6fe0', 'Blau'], ['#17181c', 'Schwarz'], ['#ff7ab8', 'Pink'], ['#2fbf71', 'Grün'], ['#ff8a1f', 'Orange'], ['#8a5cf6', 'Lila']];
 
@@ -10,7 +11,8 @@ export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'R
 export const CARS = [
   { name: 'M4 GTS', price: 0, sub: 'Reihensechser-Biturbo, 500 PS, 7-Gang-DKG, Hinterradantrieb', col: '#5b6168', two: '#ff6a13', len: 4.67, wid: 1.87, cab: [-0.4, 1.95, 0.5], hatch: 0, pop: 0, wing: 2, flare: 0.6, wr: 0.36,
     st: { pow: 1.4, grip: 1.08, mass: 1.2, hp: 500, red: 7600, tt: true },
-    model: ['assets/models/m4gts/scene.gltf', 'assets/models/m4gts.glb'], modelYaw: Math.PI / 2 }
+    model: ['assets/models/m4gts/m4gts.fbx'], modelTex: 'assets/models/m4gts/black.png', modelYaw: Math.PI / 2,
+    credit: 'Modell „VEHICLE - BMW M4 GTS (2015)“ von Thcyrax, CC BY 4.0' }
 ];
 
 const darkMat = toon(0x16181d), glass = toon(0x22303f, 0.6), rimMat = toon(0xc9ced6), tireMat = toon(0x111214);
@@ -68,14 +70,25 @@ export function buildCar(sp) {
 }
 
 // glTF-Modell laden und das Platzhalter-Auto ersetzen. Gibt false zurück, wenn keine Datei da ist.
-const WHEEL = /wheel|tire|tyre|rim|reifen|felge|rad(?![a-z])/i;
+const WHEEL = /wheel|tire|tyre|rim|reifen|felge|rad(?![a-z])|^[FR][LR]W$/i;
 const PAINT = /body|paint|carpaint|lack|karosserie|main/i;
 export async function loadCarModel(M, sp) {
   if (!sp.model) return false;
-  const loader = new GLTFLoader(); let gltf = null;
-  for (const url of sp.model) { try { const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) continue; gltf = await loader.loadAsync(url); break; } catch (e) {} }
-  if (!gltf) return false;
-  const obj = gltf.scene, inner = new THREE.Group(); inner.add(obj);
+  // Texturpfade aus der Datei auf die mitgelieferte Textur umbiegen
+  const mgr = new THREE.LoadingManager();
+  if (sp.modelTex) mgr.setURLModifier(u => /\.(png|jpe?g|tga)$/i.test(u) && !u.endsWith(sp.modelTex) ? sp.modelTex : u);
+  let obj = null;
+  for (const url of sp.model) {
+    try {
+      const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) continue;
+      obj = /\.fbx$/i.test(url) ? await new FBXLoader(mgr).loadAsync(url) : (await new GLTFLoader(mgr).loadAsync(url)).scene;
+      break;
+    } catch (e) { console.warn('Modell konnte nicht geladen werden:', url, e); }
+  }
+  if (!obj) return false;
+  // leere Hilfsobjekte entfernen
+  const empty = []; obj.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes.position.count < 3) empty.push(o); }); empty.forEach(o => o.parent.remove(o));
+  const inner = new THREE.Group(); inner.add(obj);
   inner.rotation.y = sp.modelYaw || 0;
   inner.updateMatrixWorld(true);
   let bb = new THREE.Box3().setFromObject(inner); const sz = bb.getSize(new THREE.Vector3());
@@ -83,7 +96,7 @@ export async function loadCarModel(M, sp) {
   inner.scale.setScalar(sp.len / Math.max(sz.x, 0.001)); inner.updateMatrixWorld(true);
   bb = new THREE.Box3().setFromObject(inner); const ctr = bb.getCenter(new THREE.Vector3());
   inner.position.set(-ctr.x, -bb.min.y, -ctr.z);
-  const holder = new THREE.Group(); holder.add(inner); holder.updateMatrixWorld(true);
+  const holder = new THREE.Group(), bodyG = new THREE.Group(); bodyG.add(inner); holder.add(bodyG); holder.updateMatrixWorld(true);
   // Materialien: Schatten an, Lack-Material suchen (größte Fläche mit passendem Namen)
   let paint = null, paintN = 0; const found = [];
   inner.traverse(o => {
@@ -103,7 +116,7 @@ export async function loadCarModel(M, sp) {
   }
   // Platzhalter ersetzen
   const vis = M.root.visible; M.root.clear(); M.root.add(holder); M.root.visible = vis;
-  M.body = inner; M.wheels = wheels; M.wing = null; M.isModel = true;
+  M.body = bodyG; M.wheels = wheels; M.wing = null; M.isModel = true;
   M.bodyMat = paint; if (paint && paint.color) M.defCol = '#' + paint.color.getHexString();
   return true;
 }

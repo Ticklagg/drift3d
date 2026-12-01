@@ -13,6 +13,7 @@ export class Sound {
         this.engine = new AudioWorkletNode(ctx, 'engine-s55', { outputChannelCount: [2] });
         this.eOut = ctx.createGain(); this.eOut.gain.value = 1.0;
         this.engine.connect(this.eOut); this.eOut.connect(this.master);
+        this.engine.port.onmessage = e => { if (e.data === 'pop' && this.onPop) this.onPop(); };
         this.pRpm = this.engine.parameters.get('rpm'); this.pThr = this.engine.parameters.get('throttle'); this.pOn = this.engine.parameters.get('on');
       }).catch(() => this.oscFallback());
     } else this.oscFallback();
