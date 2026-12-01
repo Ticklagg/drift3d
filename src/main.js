@@ -12,6 +12,7 @@ import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno }
 import { createGarage, GARAGE_POS } from './garage.js';
 import { WIND } from './trees.js';
 import { Drivetrain } from './drivetrain.js';
+import { installSnap, retroTextures, createRetroPass } from './retro.js';
 
 const $ = id => document.getElementById(id);
 const game = $('game');
@@ -36,6 +37,9 @@ let custom = store.get('tracks', []);
 const allTracks = () => PRESETS.concat(custom);
 const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam: 0, tod: 0 }, store.get('settings', {}));
 let todCur = settings.tod;
+if (settings.retro === undefined) settings.retro = true;
+installSnap(settings.retro);
+const retroPass = createRetroPass(renderer);
 const lapBest = store.get('laps', {});
 let coins = store.get('coins', 500);
 const owned = new Set([...store.get('owned', []), ...CARS.filter(c => !c.price).map(c => c.name)]);
@@ -59,7 +63,7 @@ const paint = store.get('paint', {});
 const applyPaint = M => { if (!paint[M.name]) return; if (M.bodyMat) M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; };
 const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); applyPaint(M); return M; });
 // Echtes Modell nachladen, sobald die Dateien im Projekt liegen
-CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { if (!ok) return; const M = models[i]; applyPaint(M); garage.fitCar(M); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
+CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { if (!ok) return; const M = models[i]; applyPaint(M); garage.fitCar(M); retroTextures(M.root); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
 const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
 const statsOf = M => tunedStats(M.st, upOf(M));
@@ -153,7 +157,7 @@ function drawMinimap() {
 
 // ---------- Strecke wählen / Reset ----------
 function selectTrack(def) {
-  track = new Track(def); TG = buildTrack(scene, track, TG, world); prepMinimap();
+  track = new Track(def); TG = buildTrack(scene, track, TG, world); retroTextures(TG); prepMinimap();
   store.set('trackSel', def.id); doReset(); renderTracks(); updNow();
 }
 function doReset() {
@@ -349,6 +353,8 @@ function applyOutlines() { outlines.forEach(o => o.visible = settings.outlines);
 function applyCam() { $('mCam').textContent = 'Kamera: ' + CAMS[settings.cam][0]; }
 const TODS = [[0, 'Tag'], [0.5, 'Abend'], [1, 'Nacht']];
 function applyTod() { $('mTod').textContent = 'Tageszeit: ' + (TODS.find(t => t[0] === settings.tod) || TODS[0])[1]; }
+$('mRetro').textContent = 'Retro-Look (PS1): ' + (settings.retro ? 'an' : 'aus');
+$('mRetro').onclick = () => { settings.retro = !settings.retro; saveSettings(); location.reload(); };
 $('mTod').onclick = () => { const i = TODS.findIndex(t => t[0] === settings.tod); settings.tod = TODS[(i + 1) % TODS.length][0]; applyTod(); saveSettings(); };
 $('mGfx').onclick = () => { settings.gfxHi = !settings.gfxHi; applyGfx(); saveSettings(); };
 $('mOut').onclick = () => { settings.outlines = !settings.outlines; applyOutlines(); saveSettings(); };
@@ -429,7 +435,7 @@ function hud(dt) {
 }
 
 // ---------- Spielschleife ----------
-function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); retroPass.resize(w, h); }
 new ResizeObserver(resize).observe(game);
 let wAng = 0;
 function syncCar(dt, inGarage) {
@@ -509,7 +515,7 @@ function loop(t) {
   else if (paused) menuCam(dt, car.s.x, car.s.y, false);
   else updateCam(dt);
   if (!paused) { hud(dt); drawMinimap(); }
-  renderer.render(scene, camera);
+  if (settings.retro) retroPass.render(scene, camera); else renderer.render(scene, camera);
 }
 
 // ---------- Start ----------
@@ -517,7 +523,7 @@ function loop(t) {
   const sel = store.get('trackSel', 'p1');
   selectTrack(allTracks().find(t => t.id === sel) || PRESETS[0]);
   const n = store.get('car', null); let i = models.findIndex(x => x.name === n && owned.has(x.name)); setCar(i >= 0 ? i : 0);
-  syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins); updNow();
+  retroTextures(scene); syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins); updNow();
   game.classList.add('paused'); show('home');
   game.addEventListener('pointerdown', () => sound.init(), { once: true });
   $('msg').remove();

@@ -32,6 +32,9 @@ src/editor.js         Strecken-Editor
 src/tuning.js         Tuning-Teile, Preise, Dyno-Kurve
 src/garage.js         3D-Garage mit Prüfstand
 src/trees.js          Low-Poly-Wald mit Wind
+src/retro.js          PS1-Look (Low-Res, Dithering, Vertex-Snapping)
+src/drivetrain.js     7-Gang-DKG, Drehzahl
+src/engine-worklet.js Motorsound-Synthese
 vendor/               Three.js r160 (lokal, damit es offline läuft)
 electron/             Desktop-Hülle
 .github/workflows/    Pages-Deploy und Windows-Build
