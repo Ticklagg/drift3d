@@ -6,15 +6,16 @@ export class Sound {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain(); this.master.gain.value = this.vol; this.master.connect(ctx.destination);
-    // Motor: zwei Oszillatoren durch Tiefpass
-    this.eGain = ctx.createGain(); this.eGain.gain.value = 0;
-    this.eFilt = ctx.createBiquadFilter(); this.eFilt.type = 'lowpass'; this.eFilt.frequency.value = 900; this.eFilt.Q.value = 4;
-    this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth';
-    this.o2 = ctx.createOscillator(); this.o2.type = 'square';
-    const g2 = ctx.createGain(); g2.gain.value = 0.4;
-    this.o1.connect(this.eFilt); this.o2.connect(g2); g2.connect(this.eFilt);
-    this.eFilt.connect(this.eGain); this.eGain.connect(this.master);
-    this.o1.start(); this.o2.start();
+    // Motor: AudioWorklet-Synthese (engine-worklet.js), Fallback: einfache Oszillatoren
+    this.engine = null;
+    if (ctx.audioWorklet) {
+      ctx.audioWorklet.addModule(new URL('./engine-worklet.js', import.meta.url)).then(() => {
+        this.engine = new AudioWorkletNode(ctx, 'engine-s55', { outputChannelCount: [2] });
+        this.eOut = ctx.createGain(); this.eOut.gain.value = 1.0;
+        this.engine.connect(this.eOut); this.eOut.connect(this.master);
+        this.pRpm = this.engine.parameters.get('rpm'); this.pThr = this.engine.parameters.get('throttle'); this.pOn = this.engine.parameters.get('on');
+      }).catch(() => this.oscFallback());
+    } else this.oscFallback();
     // Rauschen für Reifen
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -25,17 +26,30 @@ export class Sound {
     n.connect(this.sFilt); this.sFilt.connect(this.sGain); this.sGain.connect(this.master); n.start();
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
-  // rpm 0..1, throttle 0..1, slide 0..1
+  oscFallback() {
+    const ctx = this.ctx;
+    this.eGain = ctx.createGain(); this.eGain.gain.value = 0;
+    this.eFilt = ctx.createBiquadFilter(); this.eFilt.type = 'lowpass'; this.eFilt.Q.value = 4;
+    this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth'; this.o1.connect(this.eFilt);
+    this.eFilt.connect(this.eGain); this.eGain.connect(this.master); this.o1.start();
+  }
+  // rpm in U/min, throttle 0..1, slide 0..1
   update(rpm, throttle, slide, active) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, f = 38 + rpm * 150;
-    this.o1.frequency.setTargetAtTime(f, t, 0.03);
-    this.o2.frequency.setTargetAtTime(f * 0.5, t, 0.03);
-    this.eFilt.frequency.setTargetAtTime(500 + throttle * 1400 + rpm * 900, t, 0.05);
-    this.eGain.gain.setTargetAtTime(active ? 0.07 + throttle * 0.08 : 0, t, 0.08);
-    this.sGain.gain.setTargetAtTime(active ? slide * 0.22 : 0, t, 0.05);
+    const t = this.ctx.currentTime;
+    if (this.engine) {
+      this.pRpm.setTargetAtTime(rpm, t, 0.01); this.pThr.setTargetAtTime(throttle, t, 0.02); this.pOn.setTargetAtTime(active ? 1 : 0, t, 0.05);
+    } else if (this.o1) {
+      this.o1.frequency.setTargetAtTime(rpm / 20, t, 0.03);
+      this.eFilt.frequency.setTargetAtTime(500 + throttle * 1400, t, 0.05);
+      this.eGain.gain.setTargetAtTime(active ? 0.07 + throttle * 0.08 : 0, t, 0.08);
+    }
+    this.sGain.gain.setTargetAtTime(active ? slide * 0.2 : 0, t, 0.05);
     this.sFilt.frequency.setTargetAtTime(1400 + slide * 700, t, 0.05);
   }
+  // Zündunterbrechung beim Schalten / am Begrenzer
+  shift() { if (this.engine) this.engine.port.postMessage('shift'); }
+  limit() { if (this.engine) this.engine.port.postMessage('limit'); }
   hit(strength) {
     if (!this.ctx) return;
     const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = this.noise;

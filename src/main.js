@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PRESETS, Track, store } from './track.js';
 import { Car, Score, DEF, WHEELBASE } from './physics.js';
 import { createWorld, buildTrack } from './world.js';
-import { CARS, COLORS, buildCar, tailMat } from './cars.js';
+import { CARS, COLORS, buildCar, tailMat, loadCarModel } from './cars.js';
 import { outlines } from './gfx.js';
 import { Input, ACTIONS, PAD_NAMES, keyName } from './input.js';
 import { Sound } from './audio.js';
@@ -11,6 +11,7 @@ import { createEditor } from './editor.js';
 import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno } from './tuning.js';
 import { createGarage, GARAGE_POS } from './garage.js';
 import { WIND } from './trees.js';
+import { Drivetrain } from './drivetrain.js';
 
 const $ = id => document.getElementById(id);
 const game = $('game');
@@ -37,7 +38,8 @@ const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam:
 let todCur = settings.tod;
 const lapBest = store.get('laps', {});
 let coins = store.get('coins', 500);
-const owned = new Set(store.get('owned', CARS.filter(c => !c.price).map(c => c.name)));
+const owned = new Set([...store.get('owned', []), ...CARS.filter(c => !c.price).map(c => c.name)]);
+const drive = new Drivetrain();
 const upgrades = store.get('upgrades', {});
 let track, TG;
 const car = new Car();
@@ -54,7 +56,10 @@ const carGroup = new THREE.Group(); scene.add(carGroup);
 const headL = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.55, 1.2); headL.position.set(2.0, 0.85, 0);
 headL.target.position.set(22, 0, 0); carGroup.add(headL, headL.target);
 const paint = store.get('paint', {});
-const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); if (paint[M.name]) { M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; } return M; });
+const applyPaint = M => { if (!paint[M.name]) return; if (M.bodyMat) M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; };
+const models = CARS.map(sp => { const M = buildCar(sp); carGroup.add(M.root); applyPaint(M); return M; });
+// Echtes Modell nachladen, sobald die Dateien im Projekt liegen
+CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { if (!ok) return; const M = models[i]; applyPaint(M); garage.fitCar(M); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
 const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
 const statsOf = M => tunedStats(M.st, upOf(M));
@@ -152,7 +157,7 @@ function selectTrack(def) {
   store.set('trackSel', def.id); doReset(); renderTracks(); updNow();
 }
 function doReset() {
-  car.reset(track); score.reset(); mkN = 0; mkI = 0; mkGeo.setDrawRange(0, 0); lastRW = null; camInit = false; camYaw = car.s.h;
+  car.reset(track); score.reset(); drive.reset(); mkN = 0; mkI = 0; mkGeo.setDrawRange(0, 0); lastRW = null; camInit = false; camYaw = car.s.h;
 }
 
 // ---------- Menü ----------
@@ -211,8 +216,8 @@ function setCar(i) {
   store.set('car', M.name); renderCars(); updNow();
 }
 function syncPaintUI() {
-  const M = models[view], h = '#' + M.bodyMat.color.getHexString();
-  $('sw').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === h));
+  const M = models[view], h = M.bodyMat ? '#' + M.bodyMat.color.getHexString() : '';
+  $('sw').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x.dataset.c === h); x.disabled = !M.bodyMat; });
   $('mWing').disabled = !M.wing; $('mWing').textContent = M.wing ? 'Heckflügel: ' + (M.wing.visible ? 'an' : 'aus') : 'Kein Heckflügel';
 }
 const bar = (lab, v) => `<span>${lab}</span><span class="bar"><i style="width:${Math.round(Math.max(0.05, Math.min(1, v)) * 100)}%"></i></span>`;
@@ -267,9 +272,9 @@ function renderGarage() {
   $('gCoins').textContent = fmtN(coins);
   if (gTab === 'cars') renderCars(); else if (gTab === 'tune') renderTune(); else if (gTab === 'paint') syncPaintUI(); else if (gTab === 'dyno') renderDyno();
 }
-function savePaint() { const M = models[view]; paint[M.name] = { col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); }
+function savePaint() { const M = models[view]; if (!M.bodyMat) return; paint[M.name] = { col: '#' + M.bodyMat.color.getHexString(), wing: M.wing ? M.wing.visible : true }; store.set('paint', paint); }
 $('sw').innerHTML = COLORS.map(([h, n]) => `<button style="background:${h}" data-c="${h}" aria-label="${n}" title="${n}"></button>`).join('');
-$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; models[view].bodyMat.color.set(b.dataset.c); syncPaintUI(); savePaint(); });
+$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !models[view].bodyMat) return; models[view].bodyMat.color.set(b.dataset.c); syncPaintUI(); savePaint(); });
 $('mWing').onclick = () => { const M = models[view]; if (!M.wing) return; M.wing.visible = !M.wing.visible; syncPaintUI(); savePaint(); };
 
 // ---------- Dyno ----------
@@ -299,7 +304,7 @@ function updateDyno(dt) {
     else if (T < 6) dyno.rpm = 1000 + (dyno.red - 1000) * Math.pow((T - 1) / 5, 1.1);
     else dyno.rpm = Math.max(900, dyno.rpm - dt * 5000);
     if (T >= 1 && T < 6) drawDyno(dynoCv, dyno.curve, dyno.rpm, dyno.prevGhost);
-    if (T >= 5.6 && T < 6.6 && Math.random() < dt * 14) { const ex = M.wheels.find(w => !w.front).piv.position.x - 0.6; spawnSmoke(GARAGE_POS.x + ex - 0.5, 0.45, GARAGE_POS.z + 0.4, -1.5, 0); sound.hit(3); }
+    if (T >= 5.6 && T < 6.6 && Math.random() < dt * 14) { const rw = M.wheels.find(w => !w.front), ex = (rw ? rw.piv.position.x : -1.5) - 0.6; spawnSmoke(GARAGE_POS.x + ex - 0.5, 0.45, GARAGE_POS.z + 0.4, -1.5, 0); sound.hit(3); }
     if (T > 7.5) {
       dyno.on = false; dyno.ghost[M.name] = dyno.curve; drawDyno(dynoCv, dyno.curve, Infinity, dyno.prevGhost);
       const pk = curvePeaks(dyno.curve); gMsg('Ergebnis: ' + pk.hp + ' PS bei ' + pk.hpRpm + ' U/min, ' + pk.nm + ' Nm.'); sound.blip('bank'); renderDyno();
@@ -405,18 +410,13 @@ $('kbReset').onclick = () => { input.reset('keys'); saveControls(); renderContro
 $('padReset').onclick = () => { input.reset('pad'); saveControls(); renderControls(); };
 
 // ---------- HUD ----------
-function gearRpm() {
-  const spd = car.speed, c = car.s, f = car.top / 62, G = [11, 19, 27, 35, 44, 62].map(v => v * f);
-  let g = 0; while (g < G.length - 1 && spd > G[g]) g++;
-  const lo = g ? G[g - 1] : 0; let rpm = 0.15 + 0.85 * Math.min(1, (spd - lo) / (G[g] - lo));
-  if (c.spin || c.drift) rpm = Math.max(rpm, input.K.gas ? 0.9 : rpm); if (spd < 0.5) rpm = input.K.gas ? 0.6 : 0.12;
-  return [c.u < -0.5 ? 'R' : g + 1, rpm];
-}
+function gearRpm() { return [drive.label, drive.rpm]; }
 let hudT = 0;
 function hud(dt) {
   hudT -= dt; const c = car.s, spd = car.speed, beta = c.u > 1 ? Math.abs(Math.atan2(c.v, c.u)) * 57.3 : 0;
   const [gear] = gearRpm();
   $('hSpd').textContent = Math.round(spd * 3.6); $('hAng').textContent = Math.round(beta) + '°'; $('hGear').textContent = gear;
+  const rf = drive.rpm / drive.red; $('hRpm').style.width = (rf * 100).toFixed(1) + '%'; $('hRpm').classList.toggle('red', rf > 0.9); $('hRpmN').textContent = Math.round(drive.rpm / 100) * 100;
   if (hudT <= 0) {
     hudT = 0.1;
     $('hPts').textContent = fmtN(score.pts); $('hBest').textContent = fmtN(score.best); $('hCoins').textContent = fmtN(coins);
@@ -480,6 +480,8 @@ function loop(t) {
   if (!paused) {
     acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
     score.update(dt, car, track);
+    drive.update(dt, car, K);
+    for (const ev of drive.events.splice(0)) { if (ev === 'limit') sound.limit(); else sound.shift(); }
     if (car.s.wall) { sound.hit(car.s.wall); shake = Math.min(0.6, car.s.wall * 0.05); input.rumble(Math.min(1, car.s.wall / 10), 0.6, 180); }
     rumT -= dt; if (car.s.slide > 0.2 && rumT <= 0) { input.rumble(0, car.s.slide * 0.35, 90); rumT = 0.08; }
     for (const ev of score.events.splice(0)) {
@@ -494,8 +496,8 @@ function loop(t) {
   }
   if (inGarage) {
     updateDyno(dt);
-    sound.update(dyno.on ? dyno.rpm / 8600 : 0.1, dyno.on && dyno.t > 1 && dyno.t < 6 ? 1 : 0, 0, dyno.on);
-  } else { const [, rpm] = gearRpm(); sound.update(rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused); }
+    sound.update(dyno.on ? dyno.rpm : 850, dyno.on && dyno.t > 1 && dyno.t < 6 ? 1 : 0, 0, dyno.on);
+  } else sound.update(drive.rpm, paused ? 0 : K.gas, paused ? 0 : car.s.slide, !paused);
   // Tageszeit sanft überblenden
   if (todCur !== settings.tod) { todCur += Math.sign(settings.tod - todCur) * Math.min(Math.abs(settings.tod - todCur), dt * 0.6); }
   world.applyTime(todCur, TG);

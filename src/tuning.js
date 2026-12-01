@@ -14,22 +14,29 @@ export const partCost = (p, lvl) => Math.round(p.base * Math.pow(lvl + 1, 1.6) /
 // Basiswerte × Tuning = Werte für die Physik
 export function tunedStats(st, up = {}) {
   const l = k => up[k] || 0;
+  const pf = (1 + 0.1 * l('engine')) * (1 + 0.12 * l('turbo')) * (1 + 0.05 * l('ecu'));
   return {
-    pow: st.pow * (1 + 0.1 * l('engine')) * (1 + 0.12 * l('turbo')) * (1 + 0.05 * l('ecu')),
+    pow: st.pow * pf, hp: (st.hp || 150 * st.pow) * pf, tt: !!st.tt,
     grip: st.grip * (1 + 0.04 * l('tires')),
     mass: st.mass * (1 - 0.05 * l('light')),
     top: 62 + 4 * l('gear') + 2 * l('ecu'),
     steerAdd: 3 * l('susp'),
     rear: 1 - 0.025 * l('diff'),
-    redline: 7000 + 400 * l('ecu'),
+    redline: (st.red || 7000) + 300 * l('ecu'),
     turbo: l('turbo')
   };
 }
-export const ratedHp = ts => Math.round(150 * ts.pow);
+export const ratedHp = ts => Math.round(ts.hp);
 
 // Kurve: [rpm, PS, Nm]
 export function dynoCurve(ts) {
   const red = ts.redline, peak = red * 0.86, H = ratedHp(ts), out = [];
+  if (ts.tt) { // Biturbo: Drehmoment-Plateau, Leistung steigt bis kurz vor den Begrenzer
+    const spool = 1700 + 250 * ts.turbo, plat = 5600 + 150 * ts.turbo, T = r => r < spool ? 0.45 + 0.55 * Math.pow((r - 1000) / (spool - 1000), 1.5) : r < plat ? 1 : 1 - 0.32 * (r - plat) / (red - plat);
+    let maxP = 0; for (let r = 1000; r <= red; r += 50) maxP = Math.max(maxP, T(r) * r);
+    for (let r = 1000; r <= red; r += 50) { const p = H * T(r) * r / maxP; out.push([r, p, p * 7023 / r]); }
+    return out;
+  }
   for (let r = 1000; r <= red; r += 50) {
     const x = r / peak;
     let p = H * x * x * Math.exp(2 * (1 - x));

@@ -33,6 +33,11 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .speedo{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:22px;text-align:right;text-shadow:0 2px 0 #0009}
 .speedo b{font:76px/0.9 var(--display);font-variant-numeric:tabular-nums;color:#fff;font-style:italic}
 .speedo span{display:block;font:12px var(--mono);letter-spacing:.15em;text-transform:uppercase;color:#e6e4dd}
+.tach{width:220px;height:10px;margin:0 0 6px auto;background:#0b0c0fb0;transform:skewX(-20deg);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(3.333% - 2px),transparent calc(3.333% - 2px) 3.333%);mask:repeating-linear-gradient(90deg,#000 0 calc(3.333% - 2px),transparent calc(3.333% - 2px) 3.333%)}
+.tach i{display:block;height:100%;width:0;background:linear-gradient(90deg,#fff 0 154px,var(--acc) 154px 194px,var(--red) 194px) 0 0/220px 100% no-repeat}
+.tach i.red{filter:brightness(1.3)}
+.speedo small{display:block;font:11px var(--mono);letter-spacing:.1em;color:#e6e4dd;margin-bottom:2px}
+.speedo small::after{content:' U/MIN'}
 .speedo i{position:absolute;right:100%;bottom:26px;margin-right:14px;font:34px/1.15 var(--display);font-style:normal;color:#111;background:var(--acc);width:42px;text-align:center;clip-path:var(--cut);text-shadow:none}
 .speedo em{display:block;font:22px var(--display);font-style:normal;color:var(--acc)}
 .vig{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 55%,transparent 55%,#0a0c1488 100%)}

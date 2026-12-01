@@ -57,3 +57,7 @@ Für Steam lädst du den Inhalt von `dist/win-unpacked/` über Steamworks (Steam
 
 ## Schriften
 Anton, Barlow Condensed und IBM Plex Mono liegen in `assets/fonts/` (SIL Open Font License, Lizenztexte daneben).
+
+## Credits
+- Automodell "VEHICLE - BMW M4 GTS (2015)" von Thcyrax, CC BY 4.0 – https://sketchfab.com/3d-models/vehicle-bmw-m4-gts-2015-fe629c7616314cff8243b667062b31d8 (Einbau siehe `assets/models/README.md`)
+- Motorsound: eigene Synthese in `src/engine-worklet.js`, angelehnt an Baldan et al. (2015), "Physically informed car engine sound synthesis for virtual and augmented environments"

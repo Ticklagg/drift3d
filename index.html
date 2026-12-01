@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="src/style.css">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/jsm/"}}</script>
 </head>
 <body>
 <div id="game" tabindex="0">
@@ -23,7 +23,7 @@
     </div>
     <canvas id="minimap" width="160" height="160"></canvas>
     <button class="gbtn" id="gOpen" aria-label="Pause">II</button>
-    <div class="speedo"><b id="hSpd">0</b><span>km/h</span><i id="hGear">1</i><em id="hAng">0°</em></div>
+    <div class="speedo"><div class="tach"><i id="hRpm"></i></div><small id="hRpmN">850</small><b id="hSpd">0</b><span>km/h</span><i id="hGear">1</i><em id="hAng">0°</em></div>
   </div>
   <div class="vig" id="vig"></div>
   <div class="combo" id="combo"><span id="cVal">0</span><small id="cMul"></small></div>

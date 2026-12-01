@@ -98,7 +98,7 @@ export function createGarage(scene, dynoCanvas) {
   return {
     group: G,
     // Rollen unter die Hinterachse schieben
-    fitCar(M) { const rx = M.wheels.find(w => !w.front).piv.position.x; rollers.position.x = rx; },
+    fitCar(M) { const rw = M.wheels.find(w => !w.front); rollers.position.x = rw ? rw.piv.position.x : -1.5; },
     update(dt, wheelSpeed) {
       rollAng -= wheelSpeed * dt * 1.6; rollerMeshes.forEach(r => r.rotation.y = rollAng);
       blades.rotation.x += dt * Math.min(30, wheelSpeed * 0.6 + 0.5);

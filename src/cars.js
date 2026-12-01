@@ -1,16 +1,16 @@
 // Low-Poly-Autos aus Boxen, mit Cel-Shading und Konturen
 import * as THREE from 'three';
 import { toon, OUT_MAT, outlines } from './gfx.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'Rot'], ['#1f6fe0', 'Blau'], ['#17181c', 'Schwarz'], ['#ff7ab8', 'Pink'], ['#2fbf71', 'Grün'], ['#ff8a1f', 'Orange'], ['#8a5cf6', 'Lila']];
 
 // st: pow = Leistung, grip = Reifen, mass = Gewicht (Faktoren)
+// Erstmal nur ein Auto. Optik: Modell aus assets/models/m4gts (Sketchfab, CC-BY, Thcyrax), sonst Platzhalter aus Boxen.
 export const CARS = [
-  { name: 'Kumo 86', price: 0, sub: 'Leichter Hatchback, verzeiht viel', col: '#f4f2ec', two: '#17181c', len: 4.15, wid: 1.66, cab: [-0.3, 2.05, 0.52], hatch: 1, pop: 1, wing: 0, flare: 0, wr: 0.33, st: { pow: 0.85, grip: 1.0, mass: 0.88 } },
-  { name: 'Tora S', price: 0, sub: 'Ausgewogenes Coupé für Einsteiger', col: '#e0322b', len: 4.45, wid: 1.72, cab: [-0.35, 1.9, 0.5], hatch: 0, pop: 1, wing: 1, flare: 0.3, wr: 0.35, st: { pow: 1.05, grip: 1.0, mass: 1 } },
-  { name: 'Kitsune RX', price: 3000, sub: 'Flach, leicht, dreht gern', col: '#1f6fe0', len: 4.3, wid: 1.76, cab: [-0.2, 1.7, 0.42], hatch: 1, pop: 1, wing: 1, flare: 0.5, wr: 0.35, st: { pow: 1.2, grip: 1.04, mass: 0.92 } },
-  { name: 'Yama GT', price: 8000, sub: 'Breitbau mit viel Leistung', col: '#ffd400', len: 4.6, wid: 1.86, cab: [-0.45, 1.85, 0.48], hatch: 0, pop: 0, wing: 2, flare: 1, wr: 0.37, st: { pow: 1.5, grip: 1.12, mass: 1.12 } },
-  { name: 'Kei Pickup', price: 1500, sub: 'Klein, langsam, sehr lustig quer', col: '#ff7ab8', len: 3.4, wid: 1.48, cab: [0.72, 1.3, 0.72], truck: 1, pop: 0, wing: 0, flare: 0, wr: 0.3, st: { pow: 0.65, grip: 0.9, mass: 0.72 } }
+  { name: 'M4 GTS', price: 0, sub: 'Reihensechser-Biturbo, 500 PS, 7-Gang-DKG, Hinterradantrieb', col: '#5b6168', two: '#ff6a13', len: 4.67, wid: 1.87, cab: [-0.4, 1.95, 0.5], hatch: 0, pop: 0, wing: 2, flare: 0.6, wr: 0.36,
+    st: { pow: 1.4, grip: 1.08, mass: 1.2, hp: 500, red: 7600, tt: true },
+    model: ['assets/models/m4gts/scene.gltf', 'assets/models/m4gts.glb'], modelYaw: Math.PI / 2 }
 ];
 
 const darkMat = toon(0x16181d), glass = toon(0x22303f, 0.6), rimMat = toon(0xc9ced6), tireMat = toon(0x111214);
@@ -65,4 +65,45 @@ export function buildCar(sp) {
   }
   root.visible = false;
   return { name: sp.name, sub: sp.sub, root, body, wheels, bodyMat: bm, wing: sp.wing ? wingG : null, st: sp.st, defCol: sp.col, price: sp.price || 0, sp };
+}
+
+// glTF-Modell laden und das Platzhalter-Auto ersetzen. Gibt false zurück, wenn keine Datei da ist.
+const WHEEL = /wheel|tire|tyre|rim|reifen|felge|rad(?![a-z])/i;
+const PAINT = /body|paint|carpaint|lack|karosserie|main/i;
+export async function loadCarModel(M, sp) {
+  if (!sp.model) return false;
+  const loader = new GLTFLoader(); let gltf = null;
+  for (const url of sp.model) { try { const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) continue; gltf = await loader.loadAsync(url); break; } catch (e) {} }
+  if (!gltf) return false;
+  const obj = gltf.scene, inner = new THREE.Group(); inner.add(obj);
+  inner.rotation.y = sp.modelYaw || 0;
+  inner.updateMatrixWorld(true);
+  let bb = new THREE.Box3().setFromObject(inner); const sz = bb.getSize(new THREE.Vector3());
+  if (sz.z > sz.x) { inner.rotation.y += Math.PI / 2; inner.updateMatrixWorld(true); bb = new THREE.Box3().setFromObject(inner); bb.getSize(sz); }
+  inner.scale.setScalar(sp.len / Math.max(sz.x, 0.001)); inner.updateMatrixWorld(true);
+  bb = new THREE.Box3().setFromObject(inner); const ctr = bb.getCenter(new THREE.Vector3());
+  inner.position.set(-ctr.x, -bb.min.y, -ctr.z);
+  const holder = new THREE.Group(); holder.add(inner); holder.updateMatrixWorld(true);
+  // Materialien: Schatten an, Lack-Material suchen (größte Fläche mit passendem Namen)
+  let paint = null, paintN = 0; const found = [];
+  inner.traverse(o => {
+    if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+    const n = o.geometry.attributes.position.count;
+    for (const m of [].concat(o.material)) if (m && PAINT.test(m.name || '') && n > paintN && !m.map) { paint = m; paintN = n; }
+    if (WHEEL.test(o.name) || WHEEL.test((o.parent && o.parent.name) || '')) found.push(o);
+  });
+  // Räder als drehbare Gruppen
+  const wheels = [];
+  for (const o of found) {
+    const wb = new THREE.Box3().setFromObject(o), ws = wb.getSize(new THREE.Vector3());
+    if (Math.max(ws.x, ws.z) > 1.4 || ws.y < 0.2) continue;
+    const cc = wb.getCenter(new THREE.Vector3()); holder.worldToLocal(cc);
+    const piv = new THREE.Group(); piv.position.copy(cc); const spin = new THREE.Group(); piv.add(spin); holder.add(piv); holder.updateMatrixWorld(true); spin.attach(o);
+    wheels.push({ piv, spin, front: cc.x > 0, r: Math.max(0.2, ws.y / 2) });
+  }
+  // Platzhalter ersetzen
+  const vis = M.root.visible; M.root.clear(); M.root.add(holder); M.root.visible = vis;
+  M.body = inner; M.wheels = wheels; M.wing = null; M.isModel = true;
+  M.bodyMat = paint; if (paint && paint.color) M.defCol = '#' + paint.color.getHexString();
+  return true;
 }
