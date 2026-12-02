@@ -302,3 +302,7 @@ input[type=range]::-webkit-slider-thumb{clip-path:none;border-radius:50%;width:1
 .tier.on{border-color:var(--acc);background:rgba(255,106,19,.18)}.tier.on small{color:var(--acc2)}
 .tier.poor{opacity:.55}
 label.locked{opacity:.5}
+
+.unlockbox{display:grid;gap:4px;padding:10px 12px;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,106,19,.5);background:rgba(255,106,19,.1);font:12px var(--mono);color:#e9e9ec}
+.unlockbox b{font:600 15px var(--font);text-transform:uppercase;color:var(--acc)}
+.unlockbox button{justify-self:start;margin-top:4px;min-height:34px;padding:0 14px;border-radius:8px;border:0;background:var(--acc);color:#140800;font:600 13px var(--font);text-transform:uppercase;cursor:pointer}

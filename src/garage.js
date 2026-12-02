@@ -43,21 +43,11 @@ export function createGarage(scene, dynoCanvas) {
   // Gelbe Akzentleuchte hinter dem Prüfstand
   const glow = new THREE.PointLight(0xffd400, 12, 10, 2); glow.position.set(0, 1.2, -D / 2 + 1); G.add(glow);
 
-  // Dyno-Plattform
+  // Arbeitsplatz direkt auf dem Boden: aufgemalte Markierung statt Bühne (das Auto steht auf dem Hallenboden)
   const hz = hazardTex();
-  const plat = new THREE.Group(); G.add(plat);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 3.4), new THREE.MeshPhongMaterial({ color: 0x1b1d22, shininess: 30 })); base.position.y = 0.06; base.receiveShadow = true; plat.add(base);
-  for (const [w, d, x, z] of [[7.4, 0.25, 0, 1.8], [7.4, 0.25, 0, -1.8], [0.25, 3.85, 3.7, 0], [0.25, 3.85, -3.7, 0]]) {
-    const t = hz.clone(); t.needsUpdate = true; t.repeat.set(Math.max(w, d) / 1.2, 1);
-    const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.13, d), new THREE.MeshLambertMaterial({ map: t })); s.position.set(x, 0.065, z); if (d > w) t.rotation = Math.PI / 2; plat.add(s);
-  }
-  // Rollen (werden pro Auto unter die Hinterräder geschoben)
-  const rollMat = toon(0x9aa1ab, 0.4), rollers = new THREE.Group(); plat.add(rollers);
-  const rollGeo = new THREE.CylinderGeometry(0.2, 0.2, 2.6, 20);
-  const rollerMeshes = [];
-  for (const dx of [-0.3, 0.3]) {
-    const r = new THREE.Mesh(rollGeo, rollMat); r.rotation.x = Math.PI / 2; r.position.set(dx, 0.08, 0); rollers.add(r); rollerMeshes.push(r);
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.08, 20), new THREE.MeshBasicMaterial({ color: 0xe0322b })); stripe.position.y = 0.6; r.add(stripe);
+  for (const [w, d, x, z] of [[7.4, 0.22, 0, 1.9], [7.4, 0.22, 0, -1.9], [0.22, 4.02, 3.7, 0], [0.22, 4.02, -3.7, 0]]) {
+    const t = hz.clone(); t.needsUpdate = true; t.repeat.set(Math.max(w, d) / 1.2, 1); if (d > w) t.rotation = Math.PI / 2;
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2 })); s.rotation.x = -Math.PI / 2; s.position.set(x, 0.012, z); G.add(s);
   }
   // Abgas-Absaugung hinten
   const hoseMat = lam(0x30333a);
@@ -94,13 +84,61 @@ export function createGarage(scene, dynoCanvas) {
   const sign = canvasTex(1024, 128, (c) => { c.fillStyle = '#16181d'; c.fillRect(0, 0, 1024, 128); c.fillStyle = '#ffd400'; c.font = 'italic 900 84px sans-serif'; c.textAlign = 'center'; c.fillText('DRIFT 3D  ·  TUNING & DYNO', 512, 96); });
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.25), new THREE.MeshBasicMaterial({ map: sign })); sg.position.set(0, Hh - 1.1, -D / 2 + 0.04); G.add(sg);
 
-  let rollAng = 0;
+  // ---------- Tuning-Werkstatt: Hebebühne, Motor am Montageständer, Reifenregal, Teileregal, Fässer, Kompressor, Neon ----------
+  {
+    const metal = new THREE.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.7, roughness: 0.4 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x24262b, metalness: 0.4, roughness: 0.6 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xc23a2c, metalness: 0.3, roughness: 0.5 });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xff6a13, metalness: 0.2, roughness: 0.5 });
+    const blue = new THREE.MeshStandardMaterial({ color: 0x2a5fa8, metalness: 0.3, roughness: 0.5 });
+    const box = (w, h, d, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; G.add(o); return o; };
+    const cyl = (r1, r2, h, m, x, y, z, rx = 0, rz = 0, seg = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; G.add(o); return o; };
+    // Zweite Bühne: 2-Säulen-Hebebühne mit Armen und Bodenmarkierung
+    const lx = -8.2, lz = 3.6;
+    for (const s of [-1, 1]) { box(0.35, 4.2, 0.35, blue, lx + s * 1.6, 2.1, lz); box(0.6, 0.1, 0.6, dark, lx + s * 1.6, 0.05, lz); box(0.9, 0.08, 0.12, metal, lx + s * 1.25, 0.9, lz + 0.5, 0.4 * s); box(0.9, 0.08, 0.12, metal, lx + s * 1.25, 0.9, lz - 0.5, -0.4 * s); }
+    box(3.6, 0.18, 0.25, blue, lx, 4.1, lz);
+    box(4.4, 0.02, 2.6, new THREE.MeshBasicMaterial({ color: 0xffd400 }), lx, 0.015, lz).scale.set(1, 1, 1);
+    box(4.2, 0.025, 2.4, new THREE.MeshLambertMaterial({ color: 0x2c2f35 }), lx, 0.02, lz);
+    // Motor auf Montageständer (Reihensechser-Block, Ventildeckel, Krümmer, Turbo)
+    const ex = -8.6, ez = -3.4;
+    box(0.12, 0.9, 0.12, red, ex, 0.45, ez); box(0.9, 0.08, 0.6, red, ex, 0.04, ez); cyl(0.06, 0.06, 0.5, metal, ex + 0.25, 0.85, ez, 0, Math.PI / 2, 8);
+    box(1.2, 0.55, 0.5, dark, ex + 0.95, 0.95, ez); box(1.15, 0.12, 0.38, metal, ex + 0.95, 1.29, ez);
+    for (let k = 0; k < 6; k++) cyl(0.03, 0.03, 0.35, metal, ex + 0.5 + k * 0.18, 0.85, ez - 0.32, Math.PI / 2.4, 0, 6);
+    const turbo = cyl(0.16, 0.16, 0.18, metal, ex + 1.45, 0.85, ez - 0.5, Math.PI / 2, 0, 18); turbo.scale.set(1, 1, 1);
+    // Reifenregal an der rechten Wand
+    const rx = 12.2;
+    for (const y of [0.6, 1.5, 2.4]) box(0.7, 0.05, 6, metal, rx, y, 0);
+    for (const z of [-3, 3]) box(0.06, 2.6, 0.06, metal, rx - 0.33, 1.3, z), box(0.06, 2.6, 0.06, metal, rx + 0.33, 1.3, z);
+    const tireG = new THREE.TorusGeometry(0.32, 0.13, 10, 22), tireM = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.9 });
+    for (const y of [0.97, 1.87, 2.77]) for (let z = -2.5; z <= 2.5; z += 0.62) { const t = new THREE.Mesh(tireG, tireM); t.position.set(rx, y, z); t.rotation.y = Math.PI / 2; t.castShadow = true; G.add(t); }
+    // Teileregal hinten rechts: Kartons, Turbos, Auspuffrohre
+    const sx = 8;
+    for (const y of [0.4, 1.3, 2.2]) box(4, 0.05, 0.8, metal, sx, y, -8.4);
+    for (const x of [-2, 2]) box(0.06, 2.6, 0.8, metal, sx + x, 1.3, -8.4);
+    const cardboard = new THREE.MeshLambertMaterial({ color: 0xb48a58 });
+    for (let k = 0; k < 6; k++) box(0.55 + (k % 2) * 0.2, 0.4, 0.5, cardboard, sx - 1.5 + k * 0.6, 0.65 + (k > 2 ? 0.9 : 0), -8.4);
+    for (let k = 0; k < 3; k++) cyl(0.15, 0.15, 0.2, metal, sx - 1 + k * 0.7, 2.37, -8.4, Math.PI / 2, 0, 18);
+    for (let k = 0; k < 3; k++) cyl(0.05, 0.05, 1.8, metal, sx + 0.2, 1.42 + k * 0.08, -8.2 + k * 0.1, 0, Math.PI / 2, 10);
+    // Ölfässer und Kompressor
+    for (const [x, z, m] of [[10.5, 6.8, red], [11.3, 6.4, blue], [10.9, 7.4, red]]) { cyl(0.32, 0.32, 0.9, m, x, 0.45, z, 0, 0, 18); cyl(0.33, 0.33, 0.04, metal, x, 0.3, z, 0, 0, 18); cyl(0.33, 0.33, 0.04, metal, x, 0.62, z, 0, 0, 18); }
+    cyl(0.32, 0.32, 1.2, red, 11.2, 0.55, -6.6, 0, Math.PI / 2, 18); box(0.5, 0.35, 0.35, dark, 11.2, 1.25, -6.6);
+    // Werkzeugwagen (rollbar) und Schraubstock an der Werkbank
+    const cart = new THREE.Group(); cart.position.set(-3.4, 0, -6.8); G.add(cart);
+    for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.55), orange); d.position.y = 0.3 + i * 0.2; cart.add(d); const h = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.03, 0.03), metal); h.position.set(0, 0.3 + i * 0.2, 0.29); cart.add(h); }
+    box(0.25, 0.18, 0.15, dark, -4.6, 1.15, -8.2);
+    // Leuchtschrift "TUNING" (glüht im Bloom)
+    const neon = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6a13).multiplyScalar(3) });
+    const sign = canvasTex(512, 128, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 512, 128); c.font = 'italic 900 96px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeStyle = '#ffb27a'; c.lineWidth = 6; c.strokeText('TUNING', 256, 66); c.fillStyle = '#ff6a13'; c.fillText('TUNING', 256, 66); });
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: sign, color: new THREE.Color(2.5, 2.5, 2.5), transparent: true, blending: THREE.AdditiveBlending })); sg.position.set(12.95, 4.4, 0); sg.rotation.y = -Math.PI / 2; G.add(sg);
+    const nl = new THREE.PointLight(0xff6a13, 8, 9, 2); nl.position.set(12, 4.2, 0); G.add(nl);
+    // Hängelampen über den Bühnen
+    for (const [x, z] of [[0, 0], [lx, lz]]) { box(0.04, 1.2, 0.04, dark, x, 5.9, z); const shade = cyl(0.05, 0.45, 0.35, dark, x, 5.2, z, 0, 0, 16); const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1dc).multiplyScalar(2) })); bulb.rotation.x = Math.PI / 2; bulb.position.set(x, 5.02, z); G.add(bulb); }
+  }
   return {
     group: G,
     // Rollen unter die Hinterachse schieben
-    fitCar(M) { const rw = M.wheels.find(w => !w.front); rollers.position.x = rw ? rw.piv.position.x : -1.5; },
+    fitCar() {},
     update(dt, wheelSpeed) {
-      rollAng -= wheelSpeed * dt * 1.6; rollerMeshes.forEach(r => r.rotation.y = rollAng);
       blades.rotation.x += dt * Math.min(30, wheelSpeed * 0.6 + 0.5);
       monTex.needsUpdate = true;
       glow.intensity = 8 + Math.min(20, wheelSpeed * 0.4);

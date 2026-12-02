@@ -36,7 +36,7 @@ export class Drivetrain {
     const gas = this.rev ? K.brake : K.gas; this.throttle = gas;
     // Radgeschwindigkeit hinten: beim Durchdrehen/Driften schneller als das Auto
     let wv = Math.max(0, c.u);
-    if (c.spin) wv = wv * 1.35 + 4; else if (c.drift) wv *= 1 + 0.08 + 0.25 * gas;
+    if (c.spin || c.wSlip > 0.4) wv = wv + (c.wSlip || 0) * 1.1 + (c.spin ? 2 : 0); else if (c.drift) wv *= 1 + 0.08 + 0.25 * gas;
     if (this.rev) { this.gear = -1; wv = Math.abs(c.u); }
     else if (this.gear < 1) this.gear = 1;
     this.shiftT = Math.max(0, this.shiftT - dt);

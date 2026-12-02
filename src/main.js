@@ -82,7 +82,10 @@ let todCur = settings.tod;
 if (settings.retro === undefined) settings.retro = true;
 RETRO.on = false; // kein Pixel-Look mehr
 const lapBest = store.get('laps', {});
-let coins = store.get('coins', 500);
+// Testmodus: localhost:8123/?dev gibt unendlich Münzen nur für diese Sitzung (wird nicht gespeichert)
+const DEV = new URLSearchParams(location.search).has('dev');
+if (DEV) window.__dbg = { camera, scene: typeof scene !== 'undefined' ? scene : null };
+let coins = DEV ? 999999999 : store.get('coins', 500);
 const owned = new Set([...store.get('owned', []), ...CARS.filter(c => !c.price).map(c => c.name)]);
 const drive = new Drivetrain();
 const partsState = store.get('parts', {}); // { Auto: { inst: {teil: stufe}, own: {teil: [stufen]} } }
@@ -93,7 +96,7 @@ const score = new Score(); score.best = store.get('best', 0);
 const input = new Input(game, store.get('controls', null));
 const saveControls = () => store.set('controls', input.cfg);
 const sound = new Sound(); sound.setVolume(settings.vol);
-function addCoins(n) { coins += n; store.set('coins', coins); $('gCoins').textContent = $('mCoins').textContent = fmtN(coins); }
+function addCoins(n) { coins += n; if (DEV) coins = 999999999; else store.set('coins', coins); $('gCoins').textContent = $('mCoins').textContent = fmtN(coins); }
 
 // ---------- Autos ----------
 const carGroup = new THREE.Group(); scene.add(carGroup);
@@ -201,10 +204,19 @@ let revT = 0;
 game.addEventListener('contextmenu', e => e.preventDefault());
 game.addEventListener('pointerdown', e => { if (e.button === 2 && !paused) { camOrbit.drag = true; camOrbit.lx = e.clientX; camOrbit.ly = e.clientY; game.setPointerCapture(e.pointerId); } });
 game.addEventListener('pointermove', e => { if (!camOrbit.drag) return; camOrbit.yaw -= (e.clientX - camOrbit.lx) * 0.006; camOrbit.pitch = Math.max(-0.35, Math.min(0.9, camOrbit.pitch + (e.clientY - camOrbit.ly) * 0.004)); camOrbit.lx = e.clientX; camOrbit.ly = e.clientY; });
+// Zoom mit dem Mausrad (Fahren und Menü/Garage)
+let camZoom = store.get('camZoom', 1), menuZoom = 1;
+game.addEventListener('wheel', e => {
+  if (e.target.closest('.mp, .dock, .gpanel, .panel, input, select')) return;
+  e.preventDefault(); const f = Math.exp(e.deltaY * 0.0012);
+  if (paused) menuZoom = Math.max(0.55, Math.min(1.8, menuZoom * f));
+  else { camZoom = Math.max(0.5, Math.min(2.2, camZoom * f)); store.set('camZoom', camZoom); }
+}, { passive: false });
 const endOrbit = () => { camOrbit.drag = false; };
 game.addEventListener('pointerup', e => { if (e.button === 2) endOrbit(); }); game.addEventListener('pointercancel', endOrbit);
 function updateCam(dt) {
-  const c = car.s, [, dist, hgt, lagV] = CAMS[settings.cam], spd = car.speed;
+  const c = car.s, [, dist0, hgt0, lagV] = CAMS[settings.cam], spd = car.speed;
+  const zf = dist0 > 0 ? camZoom : 1, dist = dist0 * zf, hgt = dist0 > 0 ? 0.55 + (hgt0 - 0.55) * zf : hgt0;
   const ch = Math.cos(c.h), sh = Math.sin(c.h), vx = c.u * ch - c.v * sh, vy = c.u * sh + c.v * ch;
   if (dist < 0) {
     camPos.set(c.x - ch * dist, hgt, c.y - sh * dist); camera.position.copy(camPos);
@@ -231,6 +243,18 @@ function updateCam(dt) {
   $('vig').style.opacity = Math.min(0.75, Math.max(0, (spd - 14) / 26));
 }
 let orbit = 0;
+// Im Menü/in der Garage mit der Maus ums Auto drehen (ziehen), danach dreht die Kamera langsam weiter
+const mDrag = { on: false, x: 0, y: 0, pitch: 0, idle: 0 };
+game.addEventListener('pointerdown', e => {
+  if (!paused || editor.isOpen || e.target.closest('.mp, .dock, .mtop, .carname, button, input')) return;
+  mDrag.on = true; mDrag.x = e.clientX; mDrag.y = e.clientY; game.setPointerCapture(e.pointerId);
+});
+game.addEventListener('pointermove', e => {
+  if (!mDrag.on) return;
+  orbit += (e.clientX - mDrag.x) * 0.008; mDrag.pitch = Math.max(-0.6, Math.min(1.6, mDrag.pitch - (e.clientY - mDrag.y) * 0.006));
+  mDrag.x = e.clientX; mDrag.y = e.clientY; mDrag.idle = 3;
+});
+game.addEventListener('pointerup', () => { mDrag.on = false; });
 const camLook = new THREE.Vector3(), camWant = new THREE.Vector3();
 function menuCam(dt, cx, cz, inGarage) {
   const w = game.clientWidth, h = game.clientHeight, narrow = w < 700;
@@ -239,8 +263,9 @@ function menuCam(dt, cx, cz, inGarage) {
     camWant.set(cx - 2.5 + k * 3, 1.5 + Math.sin(dyno.t * 0.5) * 0.1, cz + 8.2 - k * 1.2);
     camLook.set(cx - 0.4, 0.7, cz);
   } else {
-    orbit += dt * (inGarage ? 0.18 : 0.3); const r = 7.5;
-    camWant.set(cx + Math.cos(orbit) * r, inGarage ? 2.0 : 2.4, cz + Math.sin(orbit) * r);
+    mDrag.idle = Math.max(0, mDrag.idle - dt); if (!mDrag.on && mDrag.idle <= 0) orbit += dt * (inGarage ? 0.18 : 0.3);
+    // in der Halle nicht durch die Wand zoomen
+    const r = inGarage ? Math.min(8.2, 7.5 * menuZoom) : 7.5 * menuZoom; camWant.set(cx + Math.cos(orbit) * r, Math.max(0.6, (inGarage ? 2.0 : 2.4) + mDrag.pitch * 2), cz + Math.sin(orbit) * r);
     camLook.set(cx, 0.7, cz);
   }
   if (!camInit) { camera.position.copy(camWant); camInit = true; } else camera.position.lerp(camWant, Math.min(1, dt * 3));
@@ -405,6 +430,9 @@ function renderTune() {
 const setups = store.get('setup', {});
 function renderSetup() {
   const M = models[view], el = $('setupList'), cfg = { ...SETUP_DEF, ...(setups[M.name] || {}) }; el.innerHTML = '';
+  // Hinweis, welche Teile Regler freischalten, mit Sprung in den Shop
+  const miss = [...new Set(Object.values(SETUP_NEEDS))].filter(n => !statsOf(M).unlocks.has(n));
+  if (miss.length) { const box = document.createElement('div'); box.className = 'unlockbox'; box.innerHTML = '<b>Gesperrte Regler</b><span>Freischalten mit: ' + miss.map(n => NEED_NAMES[n]).join(', ') + '</span>'; const go = document.createElement('button'); go.textContent = 'Zu den Teilen'; go.onclick = () => { partGroup = miss[0] === 'coilovers' || miss[0] === 'brakes' ? 'fahrwerk' : miss[0] === 'ecuFree' ? 'motor' : 'antrieb'; document.querySelector('[data-tab=tune]').click(); }; box.appendChild(go); el.appendChild(box); }
   for (const [key, label, min, max, step, fmt, hint] of SETUP_INFO) {
     const need = SETUP_NEEDS[key], locked = need && !statsOf(M).unlocks.has(need);
     const l = document.createElement('label'); if (locked) l.className = 'locked';
@@ -625,6 +653,8 @@ function syncCar(dt, inGarage) {
   if (inGarage) {
     carGroup.position.copy(GARAGE_POS); carGroup.rotation.y = 0;
     M.body.rotation.x = 0; M.body.rotation.z = dyno.on && dyno.t > 1 && dyno.t < 6 ? 0.012 : 0; // Heck geht unter Last leicht runter
+    { const S = effSetup(M); M.body.position.y = S.height * 0.01; // Fahrhöhe und Sturz sieht man sofort in der Garage
+      for (const w of M.wheels) { if (!w.base) w.base = w.piv.position.clone(); w.piv.position.y = w.base.y; if (w.side) w.piv.rotation.x = w.side * (w.front ? S.camberF : S.camberR) * Math.PI / 180; } }
     wAng -= dyno.wheel * dt * 0.35;
     for (const w of M.wheels) { if (w.front) { w.piv.rotation.y = 0; w.spin.rotation.z = 0; } else w.spin.rotation.z = wAng / w.r; }
     tailMat.color.set(0x8a1612);
@@ -660,7 +690,18 @@ function syncCar(dt, inGarage) {
     susp.vy += ((ty - susp.y) * k * 1.3 - susp.vy * dmp * 1.1) * h; susp.y += susp.vy * h;
     if (c.wall) { susp.vr += (Math.random() - 0.5) * 0.8; }
   }
-  M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y + car.setup.height * 0.01;
+  // Bodenfreiheit sichern: tiefster Punkt der Karosserie (inkl. Nicken/Wanken) bleibt immer über dem Boden
+  if (!M.clr) {
+    M.body.rotation.set(0, 0, 0); M.body.position.y = 0; M.body.updateMatrixWorld(true);
+    const inv = M.body.matrixWorld.clone().invert(), bb = new THREE.Box3(), tb = new THREE.Box3(), mm = new THREE.Matrix4();
+    M.body.traverse(o => { if (o.isMesh && o.userData.part) { o.geometry.computeBoundingBox(); tb.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld)); bb.union(tb); } });
+    M.clr = bb.isEmpty() ? { y: 0.1, x0: -2.3, x1: 2.3, hw: 0.95 } : { y: bb.min.y, x0: bb.min.x, x1: bb.max.x, hw: Math.max(-bb.min.z, bb.max.z) };
+  }
+  {
+    const cl = M.clr, sp = Math.sin(susp.p), low = cl.y + Math.min(cl.x1 * sp, cl.x0 * sp) - Math.abs(Math.sin(susp.r)) * cl.hw * 0.6;
+    let by = susp.y + car.setup.height * 0.01; const need = 0.025 - (low + by); if (need > 0) by += need;
+    M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = by;
+  }
   wAng -= c.u * dt;
   // Sturz aus dem Setup (oben nach innen geneigt)
   for (const w of M.wheels) if (w.side) w.piv.rotation.x = w.side * (w.front ? car.setup.camberF : car.setup.camberR) * Math.PI / 180;

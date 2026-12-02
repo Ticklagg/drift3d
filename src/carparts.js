@@ -208,6 +208,9 @@ export const ledDrlMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emiss
 export const ledTailMat = new THREE.MeshStandardMaterial({ color: 0x5a0a08, emissive: 0xff0000, emissiveIntensity: 0.05, roughness: 0.35 });
 export const ledBlinkMat = new THREE.MeshStandardMaterial({ color: 0xb8661c, emissive: 0xff8a1a, emissiveIntensity: 0, roughness: 0.35 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 1, roughness: 0.12 });
+const reflMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, metalness: 0.9, roughness: 0.32 });
+const projMat = new THREE.MeshPhysicalMaterial({ color: 0x20262e, metalness: 0.2, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05, specularIntensity: 0.5 });
+const roundRect = (w, h, r) => { const S = new THREE.Shape(), x = -w / 2, y = -h / 2; S.moveTo(x + r, y); S.lineTo(x + w - r, y); S.quadraticCurveTo(x + w, y, x + w, y + r); S.lineTo(x + w, y + h - r); S.quadraticCurveTo(x + w, y + h, x + w - r, y + h); S.lineTo(x + r, y + h); S.quadraticCurveTo(x, y + h, x, y + h - r); S.lineTo(x, y + r); S.quadraticCurveTo(x, y, x + r, y); return new THREE.ShapeGeometry(S, 6); };
 const lensDark = new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: 0.4, roughness: 0.25 });
 
 function surfaceProbe(mesh) {
@@ -238,13 +241,19 @@ export function addLightModels(root, lights) {
     for (const f of [-0.17, 0.17]) { // innen/außen
       const z = c.z + out * f * sz.z, y = c.y - sz.y * 0.05, h = hitAt(z, y); if (!h) continue;
       const ring = new THREE.Mesh(ringTube(ringW, ringH, ringH * 0.38, 0.007), ledHeadMat); place(ring, h, 0.006); G.add(ring);
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(ringH * 0.22, ringH * 0.26, 0.02, 16), chromeMat); place(lens, h, 0.004); lens.rotateX(Math.PI / 2); G.add(lens);
-      const proj = new THREE.Mesh(new THREE.CircleGeometry(ringH * 0.16, 16), lensDark); place(proj, h, 0.016); G.add(proj);
+      // Reflektor-Schale (gebürstetes Chrom) füllt den Ring, darin Projektor mit Glaslinse
+      const bowl = new THREE.Mesh(roundRect(ringW * 0.96, ringH * 0.96, ringH * 0.36), reflMat); place(bowl, h, 0.003); G.add(bowl);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(ringH * 0.24, ringH * 0.3, 0.025, 20), chromeMat); place(lens, h, 0.004); lens.rotateX(Math.PI / 2); G.add(lens);
+      const proj = new THREE.Mesh(new THREE.SphereGeometry(ringH * 0.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), projMat); place(proj, h, 0.012); proj.rotateX(Math.PI / 2); proj.scale.set(1, 0.55, 1); G.add(proj);
     }
     // LED-Leiste: folgt der Oberfläche oberhalb der Ringe
     const pts = [];
     for (let k = 0; k <= 10; k++) { const t = k / 10, z = c.z + out * (-0.36 + 0.78 * t) * sz.z, y = c.y + sz.y * (0.3 - 0.08 * Math.abs(t - 0.45)); const h = hitAt(z, y); if (h) pts.push(h.p.clone().addScaledVector(h.n, 0.006)); }
     if (pts.length > 3) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.006, 6), ledDrlMat));
+    // Blinker: schmaler Bernstein-Streifen unten außen
+    const bp = [];
+    for (let k = 0; k <= 6; k++) { const t = k / 6, z = c.z + out * (0.05 + 0.33 * t) * sz.z, y = c.y - sz.y * (0.34 - 0.05 * t); const h = hitAt(z, y); if (h) bp.push(h.p.clone().addScaledVector(h.n, 0.005)); }
+    if (bp.length > 3) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bp), 20, 0.005, 6), ledBlinkMat));
   }
   // Rücklichter: drei OLED-Paneele in L-Form aus Segmenten + Blinker
   for (const key of ['tailL', 'tailR']) {

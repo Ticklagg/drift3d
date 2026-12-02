@@ -13,8 +13,9 @@ export function makeCarMaterials(color) {
   const lin = t => { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.smooth = true; return t; };
   const mirror = m => { for (const k of ['map', 'emissiveMap']) { const t = m[k]; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; } return m; };
   // Leuchtengläser: klar bzw. rauchrot, ohne Textur; die Leuchtmittel sind eigene 3D-Teile (carparts.js)
-  const head = () => new THREE.MeshPhysicalMaterial({ color: 0x1c2026, metalness: 0.5, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03 });
-  const tail = () => new THREE.MeshPhysicalMaterial({ color: 0x5a0d0a, metalness: 0.1, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 });
+  // Glanzpunkt der Sonne begrenzen (specularIntensity, etwas rauer), sonst erzeugt der Bloom einen weißen Glutfleck
+  const head = () => new THREE.MeshPhysicalMaterial({ color: 0x3b424b, metalness: 0.55, roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.16, specularIntensity: 0.4, envMapIntensity: 0.6 });
+  const tail = () => new THREE.MeshPhysicalMaterial({ color: 0x5a0d0a, metalness: 0.05, roughness: 0.2, clearcoat: 0.5, clearcoatRoughness: 0.18, specularIntensity: 0.35, envMapIntensity: 0.5 });
   return {
     // Autolack: Metallic-Basis mit Klarlack darüber, spiegelt die Umgebung (Farbe frei wählbar)
     paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.12, roughness: 0.62, clearcoat: 0.18, clearcoatRoughness: 0.45, envMapIntensity: 0.7 }), // seidenmatt
@@ -59,6 +60,7 @@ function splitMesh(mesh, classify, uvGen, mats) {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.computeVertexNormals();
     // Glatte Flächen (nur echte Kanten > 40° bleiben scharf), damit der Glanzlack keine Dreiecke zeigt
     const smoothG = /^(paint|lip|glass|carbon)$/.test(key) ? toCreasedNormals(geo, 40 * Math.PI / 180) : geo;
+    if (key === 'lip') continue; // Frontlippe entfernt (passte nicht zum Auto)
     const m = new THREE.Mesh(smoothG, mats[key]); m.name = key; m.userData.part = key; m.castShadow = m.receiveShadow = true;
     out.add(m);
   }

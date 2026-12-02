@@ -98,8 +98,14 @@ export class Car {
     if (grip) muR *= 1.08;
     const maxR = muR * Nr;
     // keine Traktionskontrolle: zu viel Gas lässt die Hinterräder durchdrehen
-    c.spin = gas && Math.abs(FxR) > maxR;
-    FxR = Math.max(-maxR, Math.min(maxR, FxR));
+    // Radschlupf: Überschuss an Antriebskraft beschleunigt die Hinterräder (Drehzahl schießt hoch),
+    // ein durchdrehender Reifen überträgt nur Gleitreibung (weniger als Haftreibung)
+    const over = gas && !K.hb ? Math.abs(FxR) / Math.max(1, maxR) : 0;
+    const slipT = over > 1 ? Math.min(20, (over - 1) * 7 + 2.5) : 0;
+    c.wSlip = (c.wSlip || 0) + (slipT - (c.wSlip || 0)) * Math.min(1, dt * (slipT > (c.wSlip || 0) ? 5 : 7));
+    c.spin = gas && (over > 1 || c.wSlip > 1.2);
+    const kin = c.wSlip > 0.4 ? 0.78 + 0.22 * Math.exp(-c.wSlip / 2.5) : 1;
+    FxR = Math.max(-maxR * kin, Math.min(maxR * kin, FxR));
     // Reibungskreis: je mehr Antriebskraft die Hinterräder übertragen, desto weniger Seitenführung bleibt
     const q = FxR / maxR, latR = maxR * Math.sqrt(Math.max(0.2, 1 - q * q * (grip ? 0.85 : 0.7)));
     const Fyf = tire(af, kTire) * muF * Nf, Fyr = tire(ar, kTire) * latR;
