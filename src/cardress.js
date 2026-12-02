@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { paintTex, carbonTex, grilleTex, glassTex, tireSideTex, treadTex, rimTex } from './ps1tex.js';
 import { headTexHD, tailTexHD } from './carparts.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const WHEEL_NAME = /^[FR][LR]W$/i;
 
@@ -55,7 +56,9 @@ function splitMesh(mesh, classify, uvGen, mats) {
     geo.computeBoundingBox();
     uvGen(key, geo, uv);
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mats[key]); m.name = key; m.userData.part = key; m.castShadow = m.receiveShadow = true;
+    // Glatte Flächen (nur echte Kanten > 40° bleiben scharf), damit der Glanzlack keine Dreiecke zeigt
+    const smoothG = /^(paint|lip|glass|carbon)$/.test(key) ? toCreasedNormals(geo, 40 * Math.PI / 180) : geo;
+    const m = new THREE.Mesh(smoothG, mats[key]); m.name = key; m.userData.part = key; m.castShadow = m.receiveShadow = true;
     out.add(m);
   }
   mesh.parent.add(out); mesh.parent.remove(mesh); mesh.geometry.dispose();
@@ -70,10 +73,11 @@ function planarUV(geo, uv, scale, fitBox) {
     n.subVectors(b, a).cross(c.clone().sub(a)); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
     for (let k = 0; k < 3; k++) {
       const p = [a, b, c][k]; let s, t, s0, s1, t0, t1;
-      if (ax >= ay && ax >= az) { s = p.z; t = p.y; s0 = bb.min.z; s1 = bb.max.z; t0 = bb.min.y; t1 = bb.max.y; }
+      if (fitBox) { s = p.x; t = p.y; s0 = bb.min.x; s1 = bb.max.x; t0 = bb.min.y; t1 = bb.max.y; } // Leuchten: immer von vorn/hinten projizieren
+      else if (ax >= ay && ax >= az) { s = p.z; t = p.y; s0 = bb.min.z; s1 = bb.max.z; t0 = bb.min.y; t1 = bb.max.y; }
       else if (ay >= az) { s = p.x; t = p.z; s0 = bb.min.x; s1 = bb.max.x; t0 = bb.min.z; t1 = bb.max.z; }
       else { s = p.x; t = p.y; s0 = bb.min.x; s1 = bb.max.x; t0 = bb.min.y; t1 = bb.max.y; }
-      if (fitBox && !(az >= ax && az >= ay)) uv.set([0.004, 0.004], (f + k) * 2); // Seitenflächen der Leuchte: dunkle Gehäusefarbe statt verzogener Textur
+      if (fitBox && ax > 0.75 * Math.hypot(ax, ay, az)) uv.set([0.004, 0.004], (f + k) * 2); // Seitenflächen der Leuchte: dunkle Gehäusefarbe statt verzogener Textur
       else if (fitBox) uv.set([(s - s0) / Math.max(1e-3, s1 - s0), (t - t0) / Math.max(1e-3, t1 - t0)], (f + k) * 2);
       else uv.set([s / scale, t / scale], (f + k) * 2);
     }
