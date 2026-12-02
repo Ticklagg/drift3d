@@ -6,14 +6,15 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { makeCarMaterials, dressCar, lightAnchors } from './cardress.js';
 import { addWheelHardware, loadWheelModel, addLightModels } from './carparts.js';
 
-export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'Rot'], ['#1f6fe0', 'Blau'], ['#17181c', 'Schwarz'], ['#ff7ab8', 'Pink'], ['#2fbf71', 'Grün'], ['#ff8a1f', 'Orange'], ['#8a5cf6', 'Lila']];
+// Gedeckte Mattlacke, passend zur Umgebung
+export const COLORS = [['#5e6369', 'Frozen Grey'], ['#d6d7d2', 'Matt Weiß'], ['#232529', 'Matt Schwarz'], ['#3d5875', 'Frozen Blau'], ['#4f5a45', 'Oliv'], ['#b39f7c', 'Sand'], ['#8c302a', 'Matt Rot'], ['#d8661f', 'Acid Orange'], ['#7f6448', 'Bronze']];
 
 // st: pow = Leistung, grip = Reifen, mass = Gewicht (Faktoren)
 // Erstmal nur ein Auto. Optik: Modell aus assets/models/m4gts (Sketchfab, CC-BY, Thcyrax), sonst Platzhalter aus Boxen.
 export const CARS = [
   { name: 'M4 GTS', price: 0, sub: 'Reihensechser-Biturbo, 500 PS, 7-Gang-DKG, Hinterradantrieb', col: '#5b6168', two: '#ff6a13', len: 4.67, wid: 1.87, cab: [-0.4, 1.95, 0.5], hatch: 0, pop: 0, wing: 2, flare: 0.6, wr: 0.36,
     st: { pow: 1.4, grip: 1.08, mass: 1.2, hp: 500, red: 7600, tt: true },
-    model: ['assets/models/m4gts/m4gts.fbx'], modelTex: 'assets/models/m4gts/black.png', modelYaw: Math.PI / 2, dress: true, paint: '#eef0f2',
+    model: ['assets/models/m4gts/m4gts.fbx'], modelTex: 'assets/models/m4gts/black.png', modelYaw: Math.PI / 2, dress: true, paint: '#5e6369',
     credit: 'Modell „VEHICLE - BMW M4 GTS (2015)“ von Thcyrax, CC BY 4.0' }
 ];
 

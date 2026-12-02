@@ -40,19 +40,15 @@ export const grassTex = () => pix(64, 64, (x, W, H, R) => {
 
 // Asphalt pro Streckenbreite: 64 px = 10 m entlang, 128 px quer, Linien eingebacken
 export function asphaltPix(TW) {
+  // ruhiger Asphalt: feine, kontrastarme Körnung, sanft dunklere Ideallinie, saubere Linien
   return pix(64, 128, (x, W, H, R) => {
-    P(x, '#4a4c52', 0, 0, W, H);
-    for (let i = 0; i < 1400; i++) P(x, pick(R, ['#43454b', '#525459', '#3d3f44', '#57595e']), R() * W | 0, R() * H | 0);
-    // Gummiabrieb in der Mitte (gerastert)
-    for (let y = 0; y < H; y++) { const d = Math.abs(y / H - 0.5); if (d < 0.28) for (let X = 0; X < W; X++) if (R() < 0.35 - d) P(x, '#3a3b40', X, y); }
-    // Risse
-    for (let i = 0; i < 4; i++) { let X = R() * W | 0, Y = 12 + R() * (H - 24) | 0; for (let k = 0; k < 10; k++) { P(x, '#2f3034', X, Y); X = (X + 1) % W; if (R() < 0.4) Y += R() < 0.5 ? 1 : -1; } }
-    // Linien
-    const pxm = H / TW, lw = Math.max(1, Math.round(0.22 * pxm)), off = Math.max(1, Math.round(0.35 * pxm));
-    P(x, '#e8e6dc', 0, off, W, lw); P(x, '#e8e6dc', 0, H - off - lw, W, lw);
-    P(x, '#e8e6dc', 0, (H >> 1) - 1, 19, 2);
-    for (let i = 0; i < 40; i++) P(x, '#9fa0a0', R() * W | 0, R() < 0.5 ? off + (R() * lw | 0) : H - off - lw + (R() * lw | 0));
-  }, [1, 1], 11, 0.25);
+    x.fillStyle = '#4b4d52'; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) { x.fillStyle = pick(R, ['#484a4f', '#4e5055', '#46484d']); x.fillRect(R() * W | 0, R() * H | 0, 1, 1); }
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.3, 'rgba(20,20,24,0.10)'); g.addColorStop(0.5, 'rgba(20,20,24,0.16)'); g.addColorStop(0.7, 'rgba(20,20,24,0.10)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const pxm = H / TW, lw = Math.max(1, 0.22 * pxm), off = 0.35 * pxm;
+    x.fillStyle = '#dedcd3'; x.fillRect(0, off, W, lw); x.fillRect(0, H - off - lw, W, lw); x.fillRect(0, H / 2 - 0.9, 19, 1.8);
+  }, [1, 1], 11, 0.5);
 }
 
 // Curbs: rot/weiße Blöcke, dunkle Fugen. 32 px = 5 m

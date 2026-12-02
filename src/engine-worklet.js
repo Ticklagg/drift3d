@@ -44,7 +44,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.header = new Wave(4096); this.tail = new Wave(4096); this.tail2 = new Wave(4096);
     this.muff = new Biquad(); this.muff2 = new Biquad(); this.boom = new Biquad();
     this.intake = new Biquad(); this.mech = new Biquad(); this.spool = new Biquad(); this.bovF = new Biquad(); this.popF = new Biquad();
-    this.intake.set('bp', 520, 0.9, sr); this.mech.set('bp', 4200, 1.2, sr); this.spool.set('hp', 3500, 0.7, sr);
+    this.intake.set('bp', 320, 0.8, sr); this.mech.set('bp', 3200, 1.0, sr); this.spool.set('hp', 3500, 0.7, sr);
     this.bovF.set('bp', 2200, 1.4, sr); this.popF.set('lp', 900, 0.8, sr);
     this.env = 0; this.boost = 0; this.bov = 0; this.bovPh = 0; this.whPh = 0;
     this.cut = 0; this.lift = 0; this.pop = 0; this.popN = 0; this.dcx = 0; this.dcy = 0; this.k = 0;
@@ -62,17 +62,18 @@ class EngineProcessor extends AudioWorkletProcessor {
     const overrun = thr < 0.08 && rpm > 2600;
     let amp = (0.32 + 0.68 * thr) * this.cylVar[idx] * (0.94 + Math.random() * 0.12);
     if (overrun) { amp *= 0.55; if (this.lift > 0 && Math.random() < 0.09 + 0.12 * this.lift) { this.pop = 0.6 + Math.random() * 0.6; this.port.postMessage('pop'); } }
-    this.pulses.push({ t: 0, a: amp, n: 0.25 + 0.35 * thr });
+    this.pulses.push({ t: 0, a: amp, n: 0.06 + 0.1 * thr }); // wenig Rauschanteil: satt statt kratzig
     if (this.pulses.length > 8) this.pulses.shift();
   }
   process(inputs, outputs, P) {
     const out = outputs[0][0], sr = this.sr, N = out.length;
     const rpmT = P.rpm[0], thrT = P.throttle[0], onT = P.on[0];
     // Filter alle 128 Samples an die Drehzahl anpassen
-    this.muff.set('lp', 900 + this.rpm * 0.22 + this.thr * 700, 0.75, sr);
-    this.muff2.set('lp', 2600 + this.thr * 1800, 0.6, sr);
-    this.boom.set('bp', 60 + this.rpm / 120 * 1.5, 2.2, sr);
-    const tau = Math.max(0.00035, 3.6 / Math.max(this.rpm, 500)) * sr; // Impulsdauer skaliert mit der Drehzahl
+    // Turbos und Schalldämpfer schlucken die Höhen: tiefer, voller Klang (Reihensechser, kein Kreischen)
+    this.muff.set('lp', 420 + this.rpm * 0.09 + this.thr * 260, 0.8, sr);
+    this.muff2.set('lp', 1300 + this.thr * 500, 0.6, sr);
+    this.boom.set('bp', 55 + this.rpm / 120 * 0.9, 1.6, sr);
+    const tau = Math.max(0.0006, 5.2 / Math.max(this.rpm, 500)) * sr; // Impulsdauer skaliert mit der Drehzahl
     const lenH = Math.round(0.0046 * sr), lenT = Math.round(0.0128 * sr), lenT2 = Math.round(0.0141 * sr);
     // Ladedruck: baut sich mit Drehzahl und Gas auf, fällt beim Gaswegnehmen schnell
     const bT = thrT * Math.min(1, Math.max(0, (this.rpm - 1700) / 2600));
@@ -99,11 +100,11 @@ class EngineProcessor extends AudioWorkletProcessor {
       const h = this.header.run(x, lenH, -0.42, 0.55);
       const t1 = this.tail.run(h, lenT, -0.5, 0.35), t2 = this.tail2.run(h, lenT2, -0.48, 0.32);
       let ex = this.muff2.run(this.muff.run((t1 + t2) * 0.5));
-      ex += this.boom.run(ex) * 0.9;
+      ex += this.boom.run(ex) * 1.6; // Bass-Wummern der Abgasanlage
       // Ansaugen und Mechanik
       const n = this.noise();
       const ink = this.intake.run(n) * this.env * (0.15 + 0.9 * this.thr) * 0.9;
-      const mech = this.mech.run(n) * (0.004 + this.rpm / 7600 * 0.02);
+      const mech = this.mech.run(n) * (0.002 + this.rpm / 7600 * 0.006);
       // Turbo: Pfeifen + Rauschen
       this.whPh += (2600 + this.boost * 5200) / sr; if (this.whPh > 1) this.whPh -= 1;
       const turbo = (Math.sin(this.whPh * 6.2832) * 0.035 + this.spool.run(n) * 0.06) * this.boost * this.boost;
@@ -113,8 +114,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       // Knall bei Nachverbrennung
       let popS = 0;
       if (this.pop > 0) { popS = (this.popF.run(n) * 1.6 + n * 0.5) * this.pop; this.pop *= 0.9975; if (this.pop < 0.01) this.pop = 0; }
-      let s = ex * 1.15 + ink + mech + turbo + bovS + popS * 0.9;
-      s = Math.tanh(s * 1.7) * 0.42 * this.gain;
+      let s = ex * 1.35 + ink * 0.7 + mech + turbo + bovS + popS * 0.9;
+      s = Math.tanh(s * 1.15) * 0.5 * this.gain;
       // DC-Blocker
       const y = s - this.dcx + 0.995 * this.dcy; this.dcx = s; this.dcy = y;
       out[i] = y;

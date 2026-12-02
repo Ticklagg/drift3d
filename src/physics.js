@@ -49,7 +49,9 @@ export class Car {
     c.noGas = gas ? 0 : c.noGas + dt;
     // Drift beginnt durch Handbremse/Bremsen ODER von selbst, wenn das Heck unter Gas ausbricht (Power-Oversteer)
     if (!c.drift && spd > 8 && c.u > 0 && Math.abs(beta) > 0.12 && (c.kick > 0 || (gas && (c.spin || Math.abs(beta) > 0.16)))) { c.drift = true; c.dSpd = spd; }
-    if (c.drift && (Math.abs(beta) < 0.07 || spd < 5 || c.u <= 0 || c.noGas > 0.7)) c.drift = false;
+    // Drift endet nicht, solange man mit Gas und Lenkung zur anderen Seite pendelt (Drift-Wechsel)
+    c.swing = Math.max(0, (c.swing || 0) - dt);
+    if (c.drift && ((Math.abs(beta) < 0.07 && c.swing <= 0) || spd < 5 || c.u <= 0 || c.noGas > 0.7)) c.drift = false;
     const grip = !c.drift && c.kick <= 0;
     const S = this.setup, lock = (S.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
     const align = c.u > 2 ? Math.max(-lock, Math.min(lock, Math.atan2(c.v + A * c.r, c.u))) : 0;
@@ -107,6 +109,8 @@ export class Car {
         const side = Math.sign(be), into = -Math.sign(steerIn) === side ? Math.abs(steerIn) : 0, out = -Math.sign(steerIn) === -side ? Math.abs(steerIn) : 0;
         // voll in die Kurve + Vollgas = sehr viel Winkel, bis über die Grenze
         let mag = gas && !K.hb ? 0.5 + 0.8 * into * K.gas - 0.48 * out : 0;
+        // Kräftig gegenlenken mit Gas: Zielwinkel kippt zur anderen Seite, das Auto pendelt in die nächste Kurve
+        if (gas && out > 0.55) { mag = -0.32 * out; c.swing = 0.6; }
         if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
         c.bT += (side * mag - c.bT) * Math.min(1, dt * 3);
         // Übertreibt man es (Winkel > ~60°), lässt die Hilfe los und das Auto dreht sich

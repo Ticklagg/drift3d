@@ -15,12 +15,13 @@ function torqueCurve(rpm) {
 
 export class Drivetrain {
   constructor(box = M4_GEARBOX) { this.box = box; this.idle = 850; this.red = 7600; this.manual = false; this.reset(); }
-  reset() { this.gear = 1; this.rpm = this.idle; this.shiftT = 0; this.events = []; this.rev = false; this.limT = 0; this.cut = 0; this.kickT = 0; this.clutchWas = false; this.factor = 1; }
+  reset() { this.gear = 1; this.rpm = this.idle; this.shiftT = 0; this.events = []; this.rev = false; this.limT = 0; this.cut = 0; this.kickT = 0; this.clutchWas = false; this.factor = 1; this.overrideT = 0; }
   rpmAt(v, g) { const r = g < 0 ? this.box.reverse : this.box.ratios[g - 1]; return Math.abs(v) / this.box.wheelR * r * this.box.final * 60 / TAU; }
   // manuelles Schalten (von außen aufgerufen)
   shift(d) {
     if (this.rev) return; const n = this.box.ratios.length, g = Math.max(1, Math.min(n, this.gear + d));
     if (g !== this.gear) { this.gear = g; this.shiftT = 0.15; this.events.push(d > 0 ? 'up' : 'down'); }
+    this.overrideT = 6; // in der Automatik: 6 s lang gilt dein Gang (wie Schaltwippen)
   }
   update(dt, car, K) {
     const c = car.s, n = this.box.ratios.length;
@@ -35,7 +36,8 @@ export class Drivetrain {
     const atLimit = this.rpmAt(wv, this.gear) > this.red - 220;
     this.limT = atLimit && gas > 0.3 ? this.limT + dt : 0;
     // Automatik
-    if (!this.manual && !this.rev && this.shiftT <= 0) {
+    this.overrideT = Math.max(0, this.overrideT - dt);
+    if (!this.manual && this.overrideT <= 0 && !this.rev && this.shiftT <= 0) {
       const drifting = c.drift || c.spin;
       if (drifting) {
         // im Drift: Gang halten; nur hoch, wenn man lange im Begrenzer hängt; runter, wenn die Drehzahl wegbricht
@@ -68,5 +70,5 @@ export class Drivetrain {
     this.factor = f;
     return this.rpm;
   }
-  get label() { return this.rev ? 'R' : this.gear; }
+  get label() { return this.rev ? 'R' : (this.manual || this.overrideT > 0 ? 'M' : '') + this.gear; }
 }

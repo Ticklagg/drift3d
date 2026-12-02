@@ -54,8 +54,10 @@ const edgePass = new ShaderPass({
   void main(){vec4 col=texture2D(tColor,vUv);vec2 px=1.0/res;
     float c=iz(vUv);float l=iz(vUv-vec2(px.x,0.0)),r=iz(vUv+vec2(px.x,0.0)),u=iz(vUv+vec2(0.0,px.y)),d=iz(vUv-vec2(0.0,px.y));
     float lap=abs(l+r+u+d-4.0*c)/max(c,1e-6);
-    float e=smoothstep(0.035,0.12,lap)*strength;
-    gl_FragColor=vec4(mix(col.rgb,vec3(0.025,0.025,0.03),e*0.9),col.a);}`
+    float e=smoothstep(0.05,0.16,lap)*strength;
+    float dist=1.0/max(c,1e-6); e*=1.0-smoothstep(70.0,260.0,dist); // weit weg: Kontur blendet aus
+    vec3 ink=col.rgb*0.28+vec3(0.01,0.012,0.02); // Kontur = dunklere Eigenfarbe
+    gl_FragColor=vec4(mix(col.rgb,ink,e),col.a);}`
 });
 edgePass.uniforms.tColor.value = sceneRT.texture; edgePass.uniforms.tDepth.value = sceneRT.depthTexture; // ShaderPass klont Uniforms, daher echte Ziele neu setzen
 composer.addPass(edgePass);
@@ -151,23 +153,37 @@ function addMark(a, b) {
   mkPos.set([a[0] + nx, y, a[1] + nz, b[0] + nx, y, b[1] + nz, a[0] - nx, y, a[1] - nz, a[0] - nx, y, a[1] - nz, b[0] + nx, y, b[1] + nz, b[0] - nx, y, b[1] - nz], mkI * 18);
   mkI = (mkI + 1) % MK; mkN = Math.min(MK, mkN + 1); mkGeo.setDrawRange(0, mkN * 6); mkGeo.attributes.position.needsUpdate = true;
 }
-const puff = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
-const smoke = []; for (let i = 0; i < 160; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: 0xeeeeee, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); smoke.push({ s, l: 0, vx: 0, vz: 0 }); }
+// Rauch: wolkige Textur aus vielen weichen Kreisen
+const puff = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  for (let i = 0; i < 40; i++) { const r = 12 + Math.random() * 26, a = Math.random() * 6.28, d = Math.random() * 34, px = 64 + Math.cos(a) * d, py = 64 + Math.sin(a) * d;
+    const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const m = x.getImageData(0, 0, 128, 128); for (let i = 0; i < m.data.length; i += 4) { const px = (i / 4) % 128, py = (i / 4) / 128 | 0, d = Math.hypot(px - 64, py - 64) / 64; m.data[i + 3] *= Math.max(0, 1 - d * d); } x.putImageData(m, 0, 0);
+  return new THREE.CanvasTexture(cv); })();
+const smoke = []; for (let i = 0; i < 260; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: 0xe6e6e3, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); smoke.push({ s, l: 0, vx: 0, vz: 0, vr: 0, max: 1 }); }
 let smI = 0;
-function spawnSmoke(x, y, z, vx, vz, col = 0xeeeeee, life = 1) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = life; o.s.visible = true; o.s.position.set(x, y, z); o.vx = vx; o.vz = vz; o.s.scale.setScalar(1); o.s.material.color.set(col); }
+function spawnSmoke(x, y, z, vx, vz, col = 0xe6e6e3, life = 1) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = life; o.max = life; o.s.visible = true; o.s.position.set(x, y, z);
+  // Rauch wird vom Auto etwas mitgerissen
+  const cc = car.s, ch = Math.cos(cc.h), sh = Math.sin(cc.h); o.vx = vx + (cc.u * ch - cc.v * sh) * 0.25; o.vz = vz + (cc.u * sh + cc.v * ch) * 0.25; o.vr = (Math.random() - 0.5) * 1.2; o.s.material.rotation = Math.random() * 6.28; o.s.scale.setScalar(1.2); o.s.material.color.set(col); }
 function rearWheels() { const c = car.s, ch = Math.cos(c.h), sh = Math.sin(c.h), B = WHEELBASE.B; return [-1, 1].map(s => [c.x - B * ch - s * 0.88 * sh, c.y - B * sh + s * 0.88 * ch]); }
 function effects(dt) {
   const c = car.s, w = rearWheels();
   if (!paused && c.slide > 0 && lastRW) {
     addMark(lastRW[0], w[0]); addMark(lastRW[1], w[1]);
-    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2);
+    if (Math.random() < 0.2 + c.slide * 0.45) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2);
   }
   lastRW = !paused && c.slide > 0 ? w : null;
   // Staub nur auf Wiese/Kies selbst; dreckige Reifen rutschen nur (siehe Physik)
   if (!paused && car.speed > 4) {
     if ((c.surf === 'grass' || c.surf === 'gravel') && Math.random() < 0.6) for (const p of w) spawnSmoke(p[0], 0.3, p[1], (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, c.surf === 'gravel' ? 0xcdb98e : 0x8f8a5c, 0.7);
   }
-  for (const o of smoke) { if (o.l <= 0) continue; o.l -= dt * 0.55; o.s.position.x += o.vx * dt; o.s.position.z += o.vz * dt; o.s.position.y += dt * 0.9; o.s.scale.setScalar(1 + (1 - o.l) * 5); o.s.material.opacity = Math.max(0, o.l) * 0.42; if (o.l <= 0) o.s.visible = false; }
+  for (const o of smoke) {
+    if (o.l <= 0) continue; o.l -= dt * 0.32; const age = 1 - o.l / o.max;
+    o.vx *= 1 - dt * 1.2; o.vz *= 1 - dt * 1.2; // bremst in der Luft ab
+    o.s.position.x += (o.vx + 0.6) * dt; o.s.position.z += o.vz * dt; o.s.position.y += dt * (0.5 + age * 0.6); // steigt, leichter Wind
+    o.s.material.rotation += o.vr * dt; o.s.scale.setScalar(0.9 + Math.pow(age, 0.7) * 5.5);
+    o.s.material.opacity = Math.min(1, age * 5) * (1 - age) * (1 - age) * 0.28; // weich ein- und ausblenden, locker
+    if (o.l <= 0) o.s.visible = false;
+  }
 }
 
 // ---------- Kamera ----------
@@ -603,7 +619,7 @@ function syncCar(dt, inGarage) {
       const wx = c.x + lx * ch - lz * sh, wz = c.y + lx * sh + lz * ch, nr = track.nearest(wx, wz, c.ti), off = nr.d;
       let g = 0;
       if (off > hw && off < hw + 1.5) g = (off - hw) / 1.5 * 0.11 + Math.max(0, Math.sin((wx + wz) * 5.2)) * 0.012; // Curb: Rampe + Rillen
-      else if (off >= hw + 1.62) g = Math.sin(wx * 1.7) * Math.cos(wz * 2.3) * 0.025 + Math.sin(wx * 4.1 + wz * 3.3) * 0.012; // Wiese/Kies: uneben
+      else if (off >= hw + 1.62) g = Math.sin(wx * 0.6) * Math.cos(wz * 0.7) * 0.012; // Wiese/Kies: sanfte Bodenwellen statt Wackeln
       w.g = (w.g || 0) + (g - (w.g || 0)) * Math.min(1, h * 30); // Reifen rollt über die Kante, kein Sprung
       w.piv.position.y = w.base.y + w.g; // Rad folgt dem Boden direkt
       if (w.front) fSum += w.g / 2; else rSum += w.g / 2;
@@ -653,7 +669,7 @@ function handleActions() {
       else if (a === 'ok') { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && el.closest('#menu')) el.click(); else if (screen === 'home') closeMenu(); }
       continue;
     }
-    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn; else if (a === 'shiftUp' && drive.manual) drive.shift(1); else if (a === 'shiftDown' && drive.manual) drive.shift(-1);
+    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn; else if (a === 'shiftUp') drive.shift(1); else if (a === 'shiftDown') drive.shift(-1);
   }
 }
 let last = performance.now(), acc = 0, rumT = 0;

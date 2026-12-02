@@ -17,7 +17,7 @@ export function makeCarMaterials(color) {
   const tail = () => new THREE.MeshPhysicalMaterial({ color: 0x5a0d0a, metalness: 0.1, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 });
   return {
     // Autolack: Metallic-Basis mit Klarlack darüber, spiegelt die Umgebung (Farbe frei wählbar)
-    paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 }),
+    paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.12, roughness: 0.62, clearcoat: 0.18, clearcoatRoughness: 0.45, envMapIntensity: 0.7 }), // seidenmatt
     carbon: new THREE.MeshPhongMaterial({ map: carbonTex(), shininess: 50, specular: 0x333333 }),
     grille: new THREE.MeshLambertMaterial({ map: grilleTex() }),
     // Scheiben: dunkel getönt, undurchsichtig, glatt spiegelnd
