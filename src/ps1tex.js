@@ -1,13 +1,30 @@
-// Handgemachte Pixel-Texturen im PS1-Stil: klein (16–128 px), wenige Farben, keine Glättung.
+// Prozedurale Texturen: entworfen auf kleinem Raster, ausgegeben hochaufgelöst und weich (siehe pix).
 import * as THREE from 'three';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
-export function pix(w, h, draw, rep = [1, 1], seed = 1) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; draw(x, w, h, rng(seed));
+// Texturen werden in 6-facher Auflösung gezeichnet. soft > 0: weichgezeichnet und mit feinem Korn (natürliche Flächen),
+// soft = 0: scharfe Grafik (Schilder, Streifen). Kein Pixel-Look mehr.
+const HQ = 6;
+export function pix(w, h, draw, rep = [1, 1], seed = 1, soft = 0.6) {
+  const W = w * HQ, H = h * HQ;
+  const src = document.createElement('canvas'); src.width = W; src.height = H;
+  const x = src.getContext('2d'); x.scale(HQ, HQ); draw(x, w, h, rng(seed));
+  let cv = src;
+  if (soft > 0) {
+    // kachelbar weichzeichnen: 3x3 gekachelt zeichnen, blurren, Mitte ausschneiden
+    const big = document.createElement('canvas'); big.width = W * 3; big.height = H * 3;
+    const b = big.getContext('2d'); b.filter = 'blur(' + (soft * HQ * 0.5).toFixed(1) + 'px)';
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) b.drawImage(src, i * W, j * H);
+    cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d'); c.drawImage(big, W, H, W, H, 0, 0, W, H);
+    // feines Korn
+    const id = c.getImageData(0, 0, W, H), d = id.data, R = rng(seed + 99);
+    for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    c.putImageData(id, 0, 0);
+  }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]);
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.anisotropy = 4;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 16; t.userData.smooth = true;
   return t;
 }
 const P = (x, c, X, Y, w = 1, h = 1) => { x.fillStyle = c; x.fillRect(X, Y, w, h); };
@@ -35,7 +52,7 @@ export function asphaltPix(TW) {
     P(x, '#e8e6dc', 0, off, W, lw); P(x, '#e8e6dc', 0, H - off - lw, W, lw);
     P(x, '#e8e6dc', 0, (H >> 1) - 1, 19, 2);
     for (let i = 0; i < 40; i++) P(x, '#9fa0a0', R() * W | 0, R() < 0.5 ? off + (R() * lw | 0) : H - off - lw + (R() * lw | 0));
-  }, [1, 1], 11);
+  }, [1, 1], 11, 0.25);
 }
 
 // Curbs: rot/weiße Blöcke, dunkle Fugen. 32 px = 5 m
@@ -43,7 +60,7 @@ export const curbTex = () => pix(32, 8, (x, W, H, R) => {
   P(x, '#cf2f28', 0, 0, 16, H); P(x, '#efede5', 16, 0, 16, H);
   for (let i = 0; i < 40; i++) { const X = R() * W | 0; P(x, X < 16 ? '#b52923' : '#d9d6cc', X, R() * H | 0); }
   P(x, '#2a2b30', 0, H - 1, W, 1); P(x, '#00000033', 15, 0, 1, H); P(x, '#00000033', 31, 0, 1, H);
-}, [1, 1], 3);
+}, [1, 1], 3, 0);
 
 export const gravelTex = () => pix(32, 32, (x, W, H, R) => {
   P(x, '#bba982', 0, 0, W, H);
@@ -92,21 +109,21 @@ export const barkTex = () => pix(8, 16, (x, W, H, R) => {
 export const roofTex = () => pix(16, 16, (x, W, H) => {
   P(x, '#d9342c', 0, 0, W, H);
   for (let X = 0; X < W; X += 4) { P(x, '#b42a23', X, 0, 1, H); P(x, '#ee5a50', X + 1, 0, 1, H); }
-}, [12, 3], 31);
+}, [12, 3], 31, 0);
 
 // Werbetafel mit Pixelschrift
 export function signTex(text, bg, fg, w = 64, h = 16) {
   return pix(w, h, (x) => {
     P(x, bg, 0, 0, w, h); P(x, fg, 0, 0, w, 1); P(x, fg, 0, h - 1, w, 1);
     x.fillStyle = fg; x.font = `bold ${h - 5}px monospace`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 1);
-  }, [1, 1], text.length);
+  }, [1, 1], text.length, 0);
 }
 // Richtungspfeile für Kurven (gelb/schwarz)
 export const chevronTex = () => pix(32, 16, (x, W, H) => {
   P(x, '#16181d', 0, 0, W, H);
   x.fillStyle = '#ffd400';
   for (let k = 0; k < 3; k++) { const o = 2 + k * 10; for (let y = 0; y < H; y++) { const dx = Math.abs(y - H / 2 + 0.5) | 0; x.fillRect(o + dx, y, 4, 1); } }
-}, [1, 1], 37);
+}, [1, 1], 37, 0);
 export const hayTex = () => pix(16, 16, (x, W, H, R) => {
   P(x, '#d8b860', 0, 0, W, H);
   for (let i = 0; i < 80; i++) P(x, pick(R, ['#c4a24c', '#e8cc78', '#b8963f']), R() * W | 0, R() * H | 0, 2, 1);
@@ -178,12 +195,12 @@ export const reverseTex = () => pix(8, 8, (x, W, H) => { P(x, '#d9dde2', 0, 0, W
 // Carbon für Flügel, Spiegel, Diffusor
 export const carbonTex = () => pix(8, 8, (x, W, H) => {
   for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) P(x, ((X >> 1) + (y >> 1)) % 2 ? '#2b2d31' : '#1c1d20', X, y);
-}, [6, 6], 71);
+}, [6, 6], 71, 0);
 // Niere/Grill: Waben
 export const grilleTex = () => pix(16, 16, (x, W, H) => {
   P(x, '#0b0b0c', 0, 0, W, H);
   for (let y = 0; y < H; y += 4) for (let X = (y / 4 % 2) * 2; X < W; X += 4) P(x, '#2a2b2e', X, y, 2, 2);
-}, [3, 3], 73);
+}, [3, 3], 73, 0);
 // Lack: leichte Pixel-Struktur, Farbe kommt vom Material
 export const paintTex = () => pix(16, 16, (x, W, H, R) => {
   P(x, '#ffffff', 0, 0, W, H);

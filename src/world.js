@@ -4,6 +4,8 @@ import { noiseTex, canvasTex } from './gfx.js';
 import { addForest, folMat, trunkMat } from './trees.js';
 import { grassTex, asphaltPix, curbTex, gravelTex, tireTex, metalTex, concreteTex, rockTex, roofTex } from './ps1tex.js';
 import { addDeco } from './deco.js';
+import { computeZones, inZone } from './zones.js';
+import { pix } from './ps1tex.js';
 
 // ---------- Tageszeit: 0 = Tag, 0.5 = Abend, 1 = Nacht ----------
 const KEYS = [
@@ -98,7 +100,20 @@ const metalMat = new THREE.MeshLambertMaterial({ map: metalTex() });
 const concMat = new THREE.MeshLambertMaterial({ map: concreteTex() });
 const rockMat = new THREE.MeshLambertMaterial({ map: rockTex(), flatShading: true, vertexColors: true });
 const roofMat = new THREE.MeshLambertMaterial({ map: roofTex() });
-const SHARED = new Set([vc, gravelMat, curbMat, terrainMat, vergeMat, tireMat, metalMat, concMat, rockMat, roofMat, folMat, trunkMat]);
+// Betonwand: grau mit rot-weißer Kante oben; Nähe-Wand: gelb-schwarze Schrägstreifen
+const wallMat = new THREE.MeshLambertMaterial({ map: pix(32, 16, (x, W, H, R) => {
+  x.fillStyle = '#b4b8bd'; x.fillRect(0, 0, W, H); for (let i = 0; i < 160; i++) { x.fillStyle = ['#a6aab0', '#c1c5ca', '#9a9ea4'][i % 3]; x.fillRect(R() * W | 0, R() * H | 0, 1, 1); }
+  x.fillStyle = '#d9302a'; x.fillRect(0, 0, 8, 3); x.fillRect(16, 0, 8, 3); x.fillStyle = '#f2f0ea'; x.fillRect(8, 0, 8, 3); x.fillRect(24, 0, 8, 3);
+  x.fillStyle = '#7d8187'; x.fillRect(15, 3, 1, H);
+}, [1, 1], 5, 0.4) });
+wallMat.side = THREE.DoubleSide;
+const clipMat = new THREE.MeshLambertMaterial({ map: pix(32, 16, (x, W, H) => {
+  x.fillStyle = '#16181d'; x.fillRect(0, 0, W, H); x.fillStyle = '#ffd400';
+  for (let k = -2; k < 6; k++) { x.beginPath(); x.moveTo(k * 8, H); x.lineTo(k * 8 + 4, H); x.lineTo(k * 8 + 4 + H, 0); x.lineTo(k * 8 + H, 0); x.fill(); }
+}, [1, 1], 6, 0) });
+clipMat.side = THREE.DoubleSide;
+const zoneLineMat = new THREE.MeshBasicMaterial({ color: 0x29d3d8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+const SHARED = new Set([vc, gravelMat, curbMat, terrainMat, vergeMat, tireMat, metalMat, concMat, rockMat, roofMat, folMat, trunkMat, wallMat, clipMat, zoneLineMat]);
 
 // Geländehöhe: flach an der Strecke, außen Hügel und Senken
 function makeHeight(tr) {
@@ -155,13 +170,45 @@ export function buildTrack(scene, tr, old, world) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     TG.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe8e6de, side: THREE.DoubleSide })));
   }
-  // Reifenmauern
+  // Betonwände als Streckenbegrenzung (statt Reifenstapel); in Kurven gelb-schwarze Nähe-Wände
+  const zones = computeZones(tr); tr.zones = zones;
   {
-    const geo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 10), cnt = [];
-    for (let i = 0; i < N; i++) for (const s of [1, -1]) cnt.push([T[i][0] + NRM[i][0] * WALL * s, T[i][1] + NRM[i][1] * WALL * s, i]);
-    const im = new THREE.InstancedMesh(geo, tireMat, cnt.length), d = new THREE.Object3D(), C = new THREE.Color();
-    cnt.forEach((p, k) => { d.position.set(p[0], 0.52, p[1]); d.updateMatrix(); im.setMatrixAt(k, d.matrix); im.setColorAt(k, C.set((p[2] % 8 < 4) ? 0x23252b : ((p[2] >> 2) % 4 === 1 ? 0xffd400 : 0xf2f0ea))); });
-    im.castShadow = im.receiveShadow = true; TG.add(im);
+    const clipAt = (i, side) => zones.some(z => z.side === side && inZone(i, z, N));
+    const build = (side, wantClip, mat) => {
+      const pos = [], uv = []; let len = 0;
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N, a = T[i], b = T[j], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const u0 = len / 4, u1 = (len + seg) / 4; len += seg;
+        if (clipAt(i, side) !== wantClip) continue;
+        const na = NRM[i], nb = NRM[j], o = side * WALL, ob = side * (WALL + 0.45);
+        const A = [a[0] + na[0] * o, a[1] + na[1] * o], Bp = [b[0] + nb[0] * o, b[1] + nb[1] * o];
+        const A2 = [a[0] + na[0] * ob, a[1] + na[1] * ob], B2 = [b[0] + nb[0] * ob, b[1] + nb[1] * ob];
+        const H = 1.05;
+        // Vorderseite (zur Strecke), Oberkante, Rückseite
+        const quads = [[A, Bp, 0, H, 0, 1], [A2, B2, 0, H, 0, 1]];
+        for (const [P0, P1, y0, y1, v0, v1] of quads) {
+          const q = [[P0[0], y0, P0[1], u0, v0], [P1[0], y0, P1[1], u1, v0], [P0[0], y1, P0[1], u0, v1], [P0[0], y1, P0[1], u0, v1], [P1[0], y0, P1[1], u1, v0], [P1[0], y1, P1[1], u1, v1]];
+          for (const t of q) { pos.push(t[0], t[1], t[2]); uv.push(t[3], t[4]); }
+        }
+        const top = [[A[0], H, A[1], u0, 0.95], [Bp[0], H, Bp[1], u1, 0.95], [A2[0], H, A2[1], u0, 1], [A2[0], H, A2[1], u0, 1], [Bp[0], H, Bp[1], u1, 0.95], [B2[0], H, B2[1], u1, 1]];
+        for (const t of top) { pos.push(t[0], t[1], t[2]); uv.push(t[3], t[4]); }
+      }
+      if (!pos.length) return;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; TG.add(m);
+    };
+    for (const side of [1, -1]) { build(side, false, wallMat); build(side, true, clipMat); }
+    // Drift-Zonen: türkise Randmarkierung auf dem Asphalt
+    const zp = [];
+    for (const z of zones) for (let i = z.i0; i !== z.i1; i = (i + 1) % N) {
+      const j = (i + 1) % N; if (i % 2) continue;
+      for (const s2 of [1, -1]) {
+        const o1 = s2 * (TW / 2 - 0.55), o2 = s2 * (TW / 2 - 0.25), a = T[i], b = T[j], na = NRM[i], nb = NRM[j];
+        const q = [[a[0] + na[0] * o1, a[1] + na[1] * o1], [a[0] + na[0] * o2, a[1] + na[1] * o2], [b[0] + nb[0] * o1, b[1] + nb[1] * o1], [b[0] + nb[0] * o2, b[1] + nb[1] * o2]];
+        for (const k of [0, 2, 1, 1, 2, 3]) zp.push(q[k][0], 0.075, q[k][1]);
+      }
+    }
+    if (zp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zp, 3)); TG.add(new THREE.Mesh(g, zoneLineMat)); }
   }
   // Laternen alle ~42 m, Seiten abwechselnd, Kopf ragt über die Strecke
   {

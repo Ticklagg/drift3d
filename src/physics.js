@@ -28,7 +28,7 @@ export class Car {
   reset(track) {
     const a = track.T[0], b = track.T[3];
     this.s = { x: a[0], y: a[1], h: Math.atan2(b[1] - a[1], b[0] - a[0]), u: 0, v: 0, r: 0, st: 0, slide: 0, on: true, ax: 0, ay: 0,
-      spin: false, wall: 0, sIn: 0, drift: false, bT: 0, bPrev: 0, kick: 0, noGas: 0, dSpd: 0, ti: 0, lt: 0, lat: 0, latS: 0 };
+      spin: false, wall: 0, sIn: 0, drift: false, bT: 0, bPrev: 0, kick: 0, noGas: 0, dSpd: 0, ti: 0, lt: 0, lat: 0, latS: 0, dirt: 0, surf: 'asphalt' };
   }
   get speed() { return Math.hypot(this.s.u, this.s.v); }
 
@@ -56,14 +56,21 @@ export class Car {
     c.st += (Math.max(-lock, Math.min(lock, tgt)) - c.st) * Math.min(1, dt * 8);
     const st = c.st, cs = Math.cos(st), sn = Math.sin(st);
     const nr = track.nearest(c.x, c.y, c.ti); c.ti = nr.i; c.on = nr.d < track.TW / 2 + 1.3; c.off = nr.d;
-    const mu = (c.on ? MU : 0.55) * P.grip * this.carGrip;
+    // Untergrund: Asphalt, Curb, Wiese (wenig Grip, kaum Bremswirkung), Kiesbett (Reifen sinken ein, bremst stark)
+    const hw = track.TW / 2, off = nr.d;
+    const surf = off < hw ? 'asphalt' : off < hw + 1.5 ? 'curb' : off < hw + 3.2 ? 'grass' : 'gravel'; c.surf = surf;
+    const SURF = { asphalt: [MU, 14], curb: [MU * 0.92, 16], grass: [0.5, 26], gravel: [0.6, 140] }[surf];
+    // Dreckige Reifen: auf Wiese/Kies sammelt sich Dreck, auf Asphalt wird er über ~150 m abgefahren
+    if (surf === 'grass' || surf === 'gravel') c.dirt = Math.min(1, c.dirt + dt * (surf === 'gravel' ? 2 : 1.2) * Math.min(1, spd / 5));
+    else c.dirt = Math.max(0, c.dirt - dt * spd / 150);
+    const mu = SURF[0] * (1 - 0.3 * c.dirt) * P.grip * this.carGrip;
     // Gewichtsverlagerung: längs (Bremsen/Beschleunigen) und quer (Kurve), gedämpft
-    const hCG = 0.52 + S.height * 0.012, damp = Math.min(1, dt * 7 * S.damp);
+    const hCG = 0.52 + S.height * 0.012, damp = Math.min(1, dt * 4 * S.damp); // Last wandert gedämpft, nicht schlagartig
     c.lt += (Math.max(-0.3, Math.min(0.3, c.ax * hCG / L / g)) - c.lt) * damp;
     const Nf = m * g * (B / L - c.lt), Nr = m * g * (A / L + c.lt);
     c.lat += (m * Math.abs(c.ay) * hCG / 1.6 - c.lat) * damp; c.latS = Math.sign(c.ay);
     const shF = S.springF / (S.springF + S.springR);
-    const lossF = 0.24 * Math.min(1, c.lat * shF / (Nf * 0.5)) ** 2, lossR = 0.24 * Math.min(1, c.lat * (1 - shF) / (Nr * 0.5)) ** 2;
+    const lossF = 0.14 * Math.min(1, c.lat * shF / (Nf * 0.5)) ** 2, lossR = 0.14 * Math.min(1, c.lat * (1 - shF) / (Nr * 0.5)) ** 2; // Reifen-Lastempfindlichkeit, moderat
     const pr = 1 - 0.35 * (S.press - 2.1) ** 2, kTire = 10 * (0.85 + 0.15 * S.press / 2.1), lowF = 1 + Math.max(0, -S.height) * 0.006;
     const muF = mu * (1 - lossF) * camberGrip(S.camberF) * pr * lowF;
     const us = Math.max(Math.abs(c.u), 3), dir = c.u < -0.5 ? -1 : 1;
@@ -85,7 +92,7 @@ export class Car {
     FxR = Math.max(-maxR, Math.min(maxR, FxR));
     const q = FxR / maxR, latR = grip ? maxR : maxR * Math.sqrt(Math.max(0.3, 1 - q * q * 0.7));
     const Fyf = tire(af, kTire) * muF * Nf, Fyr = tire(ar, kTire) * latR;
-    const kd = c.on ? 14 : 160;
+    const kd = SURF[1];
     const ax = (FxR + FxF * cs - Fyf * sn - 0.42 * c.u * Math.abs(c.u) - kd * c.u) / m + c.v * c.r;
     const ay = (Fyr + Fyf * cs + FxF * sn - kd * c.v) / m - c.u * c.r;
     let ra = (A * (Fyf * cs + FxF * sn) - B * Fyr) / I;
@@ -129,14 +136,14 @@ export class Score {
   constructor() { this.best = 0; this.reset(); }
   reset() { this.pts = 0; this.combo = 0; this.dTime = 0; this.idle = 0; this.flash = ''; this.flashT = 0; this.lapT = 0; this.lap = 0; this.nextCp = 1; this.lastLap = 0; this.events = []; }
   get mult() { return Math.min(5, 1 + this.dTime / 3); }
-  update(dt, car, track) {
+  update(dt, car, track, bonus = 1) {
     const c = car.s, spd = car.speed, beta = Math.abs(Math.atan2(c.v, Math.max(c.u, 0.01)));
     const drifting = c.on && spd > 7 && beta > 0.17 && c.u > 0;
     this.lapT += dt;
     if (this.combo > 0 && (!c.on || beta > 1.9 || c.wall)) {
       this.combo = 0; this.dTime = 0; this.flash = c.wall ? 'Mauer!' : c.on ? 'Dreher!' : 'Gras!'; this.flashT = 1.2; this.events.push('fail');
     }
-    if (drifting) { this.dTime += dt; this.idle = 0; this.combo += beta * 57.3 * spd * dt * 0.12; }
+    if (drifting) { this.dTime += dt; this.idle = 0; this.combo += beta * 57.3 * spd * dt * 0.12 * bonus; }
     else if (this.combo > 0) {
       this.idle += dt;
       if (this.idle > 1.1) {

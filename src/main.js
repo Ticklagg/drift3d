@@ -18,6 +18,7 @@ import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno }
 import { createGarage, GARAGE_POS } from './garage.js';
 import { WIND } from './trees.js';
 import { Drivetrain } from './drivetrain.js';
+import { inZone } from './zones.js';
 import { retroTextures, RETRO } from './retro.js';
 
 const $ = id => document.getElementById(id);
@@ -75,7 +76,7 @@ const allTracks = () => PRESETS.concat(custom);
 const settings = Object.assign({ vol: 0.6, gfxHi: !isTouch, outlines: true, cam: 0, tod: 0 }, store.get('settings', {}));
 let todCur = settings.tod;
 if (settings.retro === undefined) settings.retro = true;
-RETRO.on = settings.retro;
+RETRO.on = false; // kein Pixel-Look mehr
 const lapBest = store.get('laps', {});
 let coins = store.get('coins', 500);
 const owned = new Set([...store.get('owned', []), ...CARS.filter(c => !c.price).map(c => c.name)]);
@@ -152,15 +153,20 @@ function addMark(a, b) {
 const puff = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
 const smoke = []; for (let i = 0; i < 160; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, color: 0xeeeeee, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); smoke.push({ s, l: 0, vx: 0, vz: 0 }); }
 let smI = 0;
-function spawnSmoke(x, y, z, vx, vz) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = 1; o.s.visible = true; o.s.position.set(x, y, z); o.vx = vx; o.vz = vz; o.s.scale.setScalar(1); }
+function spawnSmoke(x, y, z, vx, vz, col = 0xeeeeee, life = 1) { const o = smoke[smI]; smI = (smI + 1) % smoke.length; o.l = life; o.s.visible = true; o.s.position.set(x, y, z); o.vx = vx; o.vz = vz; o.s.scale.setScalar(1); o.s.material.color.set(col); }
 function rearWheels() { const c = car.s, ch = Math.cos(c.h), sh = Math.sin(c.h), B = WHEELBASE.B; return [-1, 1].map(s => [c.x - B * ch - s * 0.88 * sh, c.y - B * sh + s * 0.88 * ch]); }
 function effects(dt) {
   const c = car.s, w = rearWheels();
   if (!paused && c.slide > 0 && lastRW) {
     addMark(lastRW[0], w[0]); addMark(lastRW[1], w[1]);
-    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2);
+    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2, c.dirt > 0.2 ? 0xb8a586 : 0xeeeeee);
   }
   lastRW = !paused && c.slide > 0 ? w : null;
+  // Staub auf Wiese/Kies, Erdbrocken von dreckigen Reifen auf dem Asphalt
+  if (!paused && car.speed > 4) {
+    if ((c.surf === 'grass' || c.surf === 'gravel') && Math.random() < 0.6) for (const p of w) spawnSmoke(p[0], 0.3, p[1], (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, c.surf === 'gravel' ? 0xcdb98e : 0x8f8a5c, 0.7);
+    else if (c.dirt > 0.15 && Math.random() < c.dirt * 0.5) { const p = w[Math.random() < 0.5 ? 0 : 1]; spawnSmoke(p[0], 0.15, p[1], (Math.random() - .5) * 0.6, (Math.random() - .5) * 0.6, 0x6b5a3c, 0.35); }
+  }
   for (const o of smoke) { if (o.l <= 0) continue; o.l -= dt * 0.55; o.s.position.x += o.vx * dt; o.s.position.z += o.vz * dt; o.s.position.y += dt * 0.9; o.s.scale.setScalar(1 + (1 - o.l) * 5); o.s.material.opacity = Math.max(0, o.l) * 0.42; if (o.l <= 0) o.s.visible = false; }
 }
 
@@ -529,7 +535,7 @@ function hud(dt) {
     $('hLap').textContent = fmtT(score.lapT); const lb = lapBest[track.def.id]; $('hBestLap').textContent = lb ? fmtT(lb) : '–';
   }
   const cb = $('combo');
-  if (score.combo > 0) { cb.style.opacity = 1; $('cVal').textContent = fmtN(score.combo); $('cMul').textContent = 'x' + score.mult.toFixed(1); }
+  if (score.combo > 0) { cb.style.opacity = 1; $('cVal').textContent = fmtN(score.combo); $('cMul').textContent = 'x' + score.mult.toFixed(1) + (score.zoneOn ? '  ·  ZONE' : '') + (score.prox > 0.05 ? '  ·  NÄHE ' + Math.round(score.prox * 100) + '%' : ''); }
   else if (score.flashT > 0) { cb.style.opacity = 1; $('cVal').textContent = score.flash; $('cMul').textContent = score.flashSub || ''; }
   else cb.style.opacity = 0;
 }
@@ -549,20 +555,34 @@ function syncCar(dt, inGarage) {
     return;
   }
   carGroup.position.set(c.x, 0, c.y); carGroup.rotation.y = -c.h;
-  // Federung: Feder-Dämpfer auf Nicken, Wanken und Einfedern; Curbs und Gras geben Stöße
+  // Federung: jedes Rad tastet den Boden ab (Curb hoch, Gras holprig), die Karosserie folgt gedämpft.
   if (dt > 0) {
-    // Karosserie folgt der echten Gewichtsverlagerung aus der Physik, Federhärte und Dämpfung aus dem Setup
-    const S = car.setup, kAvg = (S.springF + S.springR) / 2, h = Math.min(dt, 0.033), k = 150 * kAvg, dmp = 13 * S.damp;
-    const tp = Math.max(-0.07, Math.min(0.07, c.lt * 0.2 / kAvg)), tr = Math.max(-0.09, Math.min(0.09, -c.latS * c.lat / (car.m * 9.81) * 0.22 / kAvg));
+    const S = car.setup, kAvg = (S.springF + S.springR) / 2, h = Math.min(dt, 0.033);
+    const k = 160 * kAvg, dmp = 2 * Math.sqrt(k) * (0.85 + 0.3 * (S.damp - 1)); // fast kritisch gedämpft: kein Nachschwingen
+    const ch = Math.cos(c.h), sh = Math.sin(c.h), hw = track.TW / 2;
+    // Bodenhöhe unter jedem Rad (relativ zum Asphalt)
+    let fSum = 0, rSum = 0, lSum = 0, rgSum = 0;
+    for (const w of M.wheels) {
+      const lx = w.base ? w.base.x : w.piv.position.x, lz = w.base ? w.base.z : w.piv.position.z;
+      if (!w.base) w.base = w.piv.position.clone();
+      const wx = c.x + lx * ch - lz * sh, wz = c.y + lx * sh + lz * ch, nr = track.nearest(wx, wz, c.ti), off = nr.d;
+      let g = 0;
+      if (off > hw && off < hw + 1.5) g = (off - hw) / 1.5 * 0.11 + Math.max(0, Math.sin((wx + wz) * 5.2)) * 0.012; // Curb: Rampe + Rillen
+      else if (off >= hw + 1.62) g = Math.sin(wx * 1.7) * Math.cos(wz * 2.3) * 0.025 + Math.sin(wx * 4.1 + wz * 3.3) * 0.012; // Wiese/Kies: uneben
+      w.g = (w.g || 0) + (g - (w.g || 0)) * Math.min(1, h * 30); // Reifen rollt über die Kante, kein Sprung
+      w.piv.position.y = w.base.y + w.g; // Rad folgt dem Boden direkt
+      if (w.front) fSum += w.g / 2; else rSum += w.g / 2;
+      if (lz > 0) lSum += w.g / 2; else rgSum += w.g / 2;
+    }
+    const L = 2.78, Tw = 1.6;
+    // Ziel: Gewichtsverlagerung aus der Physik + Bodenform unter den Rädern
+    const tp = Math.max(-0.07, Math.min(0.07, c.lt * 0.16 / kAvg)) + (fSum - rSum) / L;
+    const tr = Math.max(-0.07, Math.min(0.07, -c.latS * c.lat / (car.m * 9.81) * 0.18 / kAvg)) + (lSum - rgSum) / Tw;
+    const ty = (fSum + rSum) / 2;
     susp.vp += ((tp - susp.p) * k - susp.vp * dmp) * h; susp.p += susp.vp * h;
     susp.vr += ((tr - susp.r) * k - susp.vr * dmp) * h; susp.r += susp.vr * h;
-    susp.vy += ((0 - susp.y) * 220 - susp.vy * 16) * h; susp.y += susp.vy * h;
-    const spd = car.speed, off = c.off || 0;
-    // Curbs: gleichmäßiges feines Rütteln passend zur Geschwindigkeit (Blöcke alle ~0,6 m), Gras: leichtes Holpern
-    susp.rp = (susp.rp || 0) + spd * h / 0.6 * Math.PI * 2;
-    if (spd > 3 && off > track.TW / 2 - 0.6 && off < track.TW / 2 + 1.6) susp.y += Math.sin(susp.rp) * 0.004;
-    else if (spd > 3 && !c.on) susp.y += Math.sin(susp.rp * 0.37) * 0.003;
-    if (c.wall) { susp.vr += (Math.random() - 0.5) * 2; susp.vy += 0.6; }
+    susp.vy += ((ty - susp.y) * k * 1.3 - susp.vy * dmp * 1.1) * h; susp.y += susp.vy * h;
+    if (c.wall) { susp.vr += (Math.random() - 0.5) * 0.8; }
   }
   M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y + car.setup.height * 0.01;
   wAng -= c.u * dt;
@@ -615,7 +635,15 @@ function loop(t) {
   if (paused && hintPad !== input.usingPad) updHints();
   if (!paused) {
     acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
-    score.update(dt, car, track);
+    // Drift-Zone und Nähe zur gelb-schwarzen Außenwand bestimmen den Bonus
+    let zoneOn = false, prox = 0;
+    for (const z of track.zones || []) if (inZone(car.s.ti, z, track.N)) {
+      zoneOn = true; const n = track.NRM[car.s.ti], p = track.T[car.s.ti];
+      const so = (car.s.x - p[0]) * n[0] + (car.s.y - p[1]) * n[1], dist = track.WALL - so * z.side - 1.0;
+      prox = Math.max(prox, Math.min(1, Math.max(0, 1 - dist / 3.5)));
+    }
+    score.zoneOn = zoneOn; score.prox = prox;
+    score.update(dt, car, track, (zoneOn ? 1.5 : 1) * (1 + 1.5 * prox));
     drive.update(dt, car, K);
     for (const ev of drive.events.splice(0)) { if (ev === 'limit') { sound.limit(); if (Math.random() < 0.5) flame(false); } else { sound.shift(); if (ev === 'up') flame(true); } }
     if (car.s.wall) { sound.hit(car.s.wall); shake = Math.min(0.6, car.s.wall * 0.05); input.rumble(Math.min(1, car.s.wall / 10), 0.6, 180); }

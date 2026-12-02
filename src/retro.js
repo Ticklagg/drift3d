@@ -1,7 +1,7 @@
 // PS1-Texturen: kleine Texturen ohne Glättung (Nearest-Filter, keine Mipmaps), wie auf der PlayStation 1.
 import * as THREE from 'three';
 
-export const RETRO = { on: true };
+export const RETRO = { on: false }; // Pixel-Filter abgeschaltet
 
 // Texturen verkleinern und ohne Glättung darstellen
 const done = new WeakSet();
