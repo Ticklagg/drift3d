@@ -673,7 +673,7 @@ function handleActions() {
       else if (a === 'ok') { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && el.closest('#menu')) el.click(); else if (screen === 'home') closeMenu(); }
       continue;
     }
-    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn; else if (a === 'shiftUp') drive.shift(1); else if (a === 'shiftDown') drive.shift(-1);
+    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn; else if (a === 'shiftUp' || a === 'shiftDown') { if (settings.gearbox !== 'manual') { settings.gearbox = 'manual'; drive.manual = true; applyGearbox(); saveSettings(); toast('Getriebe: Manuell'); } drive.shift(a === 'shiftUp' ? 1 : -1); } // Q/E = dauerhaft manuell
   }
 }
 let last = performance.now(), acc = 0, rumT = 0;
@@ -696,6 +696,19 @@ function loop(t) {
       prox = Math.max(prox, Math.min(1, Math.max(0, 1 - dist / 3.5)));
     }
     score.zoneOn = zoneOn; score.prox = prox;
+    // Clip-Felder: Heck (Hinterachse) im Feld und am Driften -> Bonus, einmal pro Runde und Feld
+    if (TG && TG.userData.clips && car.s.drift) {
+      const ch = Math.cos(car.s.h), sh = Math.sin(car.s.h), rx = car.s.x - WHEELBASE.B * ch, ry = car.s.y - WHEELBASE.B * sh;
+      const nr = track.nearest(rx, ry, car.s.ti), n = track.NRM[nr.i], p = track.T[nr.i], so = (rx - p[0]) * n[0] + (ry - p[1]) * n[1];
+      for (const cl of TG.userData.clips) {
+        if (cl.hitLap === score.lap || !inZone(nr.i, cl, track.N)) continue;
+        const lat = so * cl.side; if (lat < cl.o0 - 0.5 || lat > cl.o1 + 0.8) continue;
+        cl.hitLap = score.lap;
+        const ang = Math.abs(Math.atan2(car.s.v, Math.max(car.s.u, 0.1))) * 57.3, pts = Math.round(250 + ang * 12);
+        score.combo += pts; toast('CLIP ' + cl.kind.toUpperCase() + '  +' + pts); sound.blip('bank');
+        cl.mesh.material.color.set(0x3ddc84); setTimeout(() => cl.mesh.material.color.set(0xff7a2a), 2500);
+      }
+    }
     score.update(dt, car, track, (zoneOn ? 1.5 : 1) * (1 + 1.5 * prox));
     drive.update(dt, car, K);
     for (const ev of drive.events.splice(0)) { if (ev === 'kick') { sound.shift(); flame(true); continue; } if (ev === 'limit') { sound.limit(); if (Math.random() < 0.5) flame(false); } else { sound.shift(); if (ev === 'up') flame(true); } }

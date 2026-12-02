@@ -21,7 +21,7 @@ export class Drivetrain {
   shift(d) {
     if (this.rev) return; const n = this.box.ratios.length, g = Math.max(1, Math.min(n, this.gear + d));
     if (g !== this.gear) { this.gear = g; this.shiftT = 0.15; this.events.push(d > 0 ? 'up' : 'down'); }
-    this.overrideT = 6; // in der Automatik: 6 s lang gilt dein Gang (wie Schaltwippen)
+
   }
   update(dt, car, K) {
     const c = car.s, n = this.box.ratios.length;

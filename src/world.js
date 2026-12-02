@@ -112,6 +112,12 @@ const clipMat = new THREE.MeshLambertMaterial({ map: pix(32, 16, (x, W, H) => {
   for (let k = -2; k < 6; k++) { x.beginPath(); x.moveTo(k * 8, H); x.lineTo(k * 8 + 4, H); x.lineTo(k * 8 + 4 + H, 0); x.lineTo(k * 8 + H, 0); x.fill(); }
 }, [1, 1], 6, 0) });
 clipMat.side = THREE.DoubleSide;
+// Clip-Feld: Schraffur mit Rahmen (wird beim Treffen grün eingefärbt)
+const clipFieldTex = pix(32, 16, (x, W, H) => {
+  x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ffffff'; for (let k = -2; k < 6; k++) { x.beginPath(); x.moveTo(k * 8, H); x.lineTo(k * 8 + 3, H); x.lineTo(k * 8 + 3 + H, 0); x.lineTo(k * 8 + H, 0); x.fill(); }
+  x.fillRect(0, 0, W, 1.5); x.fillRect(0, H - 1.5, W, 1.5);
+}, [1, 1], 7, 0); clipFieldTex.wrapT = THREE.ClampToEdgeWrapping;
 const zoneLineMat = new THREE.MeshBasicMaterial({ color: 0x29d3d8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
 const SHARED = new Set([vc, gravelMat, curbMat, terrainMat, vergeMat, tireMat, metalMat, concMat, rockMat, roofMat, folMat, trunkMat, wallMat, clipMat, zoneLineMat]);
 
@@ -209,6 +215,27 @@ export function buildTrack(scene, tr, old, world) {
       }
     }
     if (zp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zp, 3)); TG.add(new THREE.Mesh(g, zoneLineMat)); }
+    // Clip-Felder: aufgemalte Felder am Scheitelpunkt (innen) und außen. Mit dem Heck im Drift treffen = Bonus.
+    const clips = [];
+    for (const z of zones) {
+      const idx = []; for (let i = z.i0; ; i = (i + 1) % N) { idx.push(i); if (i === z.i1) break; }
+      const mid = idx[idx.length >> 1];
+      for (const [kind, side, o0, o1] of [['innen', -z.side, TW / 2 - 4.2, TW / 2 - 0.6], ['außen', z.side, TW / 2 - 4.2, TW / 2 - 0.6]]) {
+        const span = kind === 'innen' ? 4 : 6, a0 = (mid - span + N) % N, a1 = (mid + span) % N;
+        const pos = [], uv = []; let u = 0;
+        for (let i = a0; i !== a1; i = (i + 1) % N) {
+          const j = (i + 1) % N, A = T[i], Bp = T[j], na = NRM[i], nb = NRM[j], seg = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+          const q = [[A[0] + na[0] * side * o0, A[1] + na[1] * side * o0, u, 0], [A[0] + na[0] * side * o1, A[1] + na[1] * side * o1, u, 1], [Bp[0] + nb[0] * side * o0, Bp[1] + nb[1] * side * o0, u + seg / 3, 0], [Bp[0] + nb[0] * side * o1, Bp[1] + nb[1] * side * o1, u + seg / 3, 1]];
+          for (const k of [0, 2, 1, 1, 2, 3]) { pos.push(q[k][0], 0.08, q[k][1]); uv.push(q[k][2], q[k][3]); }
+          u += seg / 3;
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        const mat = new THREE.MeshBasicMaterial({ map: clipFieldTex, color: 0xff7a2a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+        const mesh = new THREE.Mesh(g, mat); TG.add(mesh);
+        clips.push({ i0: a0, i1: a1, side, o0, o1, kind, mesh, hitLap: -1 });
+      }
+    }
+    TG.userData.clips = clips;
   }
   // Laternen alle ~42 m, Seiten abwechselnd, Kopf ragt über die Strecke
   {
