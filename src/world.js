@@ -222,17 +222,18 @@ export function buildTrack(scene, tr, old, world) {
       const mid = idx[idx.length >> 1];
       for (const [kind, side, o0, o1] of [['innen', -z.side, TW / 2 - 4.2, TW / 2 - 0.6], ['außen', z.side, TW / 2 - 4.2, TW / 2 - 0.6]]) {
         const span = kind === 'innen' ? 4 : 6, a0 = (mid - span + N) % N, a1 = (mid + span) % N;
-        const pos = [], uv = []; let u = 0;
+        const pos = [], uv = [], col = []; let u = 0, n = 0;
         for (let i = a0; i !== a1; i = (i + 1) % N) {
           const j = (i + 1) % N, A = T[i], Bp = T[j], na = NRM[i], nb = NRM[j], seg = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
           const q = [[A[0] + na[0] * side * o0, A[1] + na[1] * side * o0, u, 0], [A[0] + na[0] * side * o1, A[1] + na[1] * side * o1, u, 1], [Bp[0] + nb[0] * side * o0, Bp[1] + nb[1] * side * o0, u + seg / 3, 0], [Bp[0] + nb[0] * side * o1, Bp[1] + nb[1] * side * o1, u + seg / 3, 1]];
-          for (const k of [0, 2, 1, 1, 2, 3]) { pos.push(q[k][0], 0.08, q[k][1]); uv.push(q[k][2], q[k][3]); }
-          u += seg / 3;
+          for (const k of [0, 2, 1, 1, 2, 3]) { pos.push(q[k][0], 0.08, q[k][1]); uv.push(q[k][2], q[k][3]); col.push(1, 0.48, 0.16); }
+          u += seg / 3; n++;
         }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-        const mat = new THREE.MeshBasicMaterial({ map: clipFieldTex, color: 0xff7a2a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        // Farbe pro Abschnitt: überfahrene Teile leuchten grün (race.js)
+        const mat = new THREE.MeshBasicMaterial({ map: clipFieldTex, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
         const mesh = new THREE.Mesh(g, mat); TG.add(mesh);
-        clips.push({ i0: a0, i1: a1, side, o0, o1, kind, mesh, hitLap: -1 });
+        clips.push({ i0: a0, i1: (a1 - 1 + N) % N, n, side, o0, o1, kind, mesh });
       }
     }
     TG.userData.clips = clips;

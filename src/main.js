@@ -21,6 +21,7 @@ import { WIND } from './trees.js';
 import { Drivetrain } from './drivetrain.js';
 import { ledHeadMat, ledDrlMat, ledTailMat } from './carparts.js';
 import { inZone } from './zones.js';
+import { createRace, PEN } from './race.js';
 import { retroTextures, RETRO } from './retro.js';
 
 const $ = id => document.getElementById(id);
@@ -93,6 +94,9 @@ let track, TG;
 const car = new Car();
 { const t = store.get('tuning', {}); if (t.assist != null) car.P.assist = t.assist; } // nur die Fahrhilfe ist frei einstellbar
 const score = new Score(); score.best = store.get('best', 0);
+const race = createRace({ scene, track: () => track, TG: () => TG, car, score, sound: { blip: k => sound.blip(k) }, toast: m => toast(m), big: (a, b) => big(a, b),
+  onClip: (cl, cov, pts) => { score.combo += pts; toast('Clip ' + cl.kind + '  ' + Math.round(cov * 100) + '%  +' + pts); sound.blip('bank'); } });
+if (DEV) { Object.assign(window.__dbg, { car, race, score }); Object.defineProperties(window.__dbg, { track: { get: () => track }, TG: { get: () => TG } }); }
 const input = new Input(game, store.get('controls', null));
 const saveControls = () => store.set('controls', input.cfg);
 const sound = new Sound(); sound.setVolume(settings.vol);
@@ -294,10 +298,11 @@ function drawMinimap() {
 
 // ---------- Strecke wählen / Reset ----------
 function selectTrack(def) {
-  track = new Track(def); TG = buildTrack(scene, track, TG, world); retroTextures(TG); prepMinimap();
+  race.stop(); track = new Track(def); TG = buildTrack(scene, track, TG, world); retroTextures(TG); prepMinimap();
   store.set('trackSel', def.id); doReset(); renderTracks(); updNow();
 }
 function doReset() {
+  race.resetClips();
   car.reset(track); score.reset(); drive.reset(); mkN = 0; mkI = 0; mkGeo.setDrawRange(0, 0); lastRW = null; camInit = false; camYaw = car.s.h;
 }
 
@@ -321,7 +326,28 @@ function closeMenu() {
 }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { sound.init(); sound.blip('ui'); const g = b.dataset.go; g === 'drive' ? closeMenu() : show(g); }));
 $('gOpen').onclick = () => openMenu();
-$('bRestart').onclick = () => { doReset(); closeMenu(); };
+$('bRestart').onclick = () => { if (race.on) return startRace(); doReset(); closeMenu(); };
+// ---------- Rennmodus ----------
+let bigT = 0;
+function big(txt, sub = '') { const b = $('rbig'); b.querySelector('b').textContent = txt; b.querySelector('small').textContent = sub; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => b.classList.remove('on'), 900); }
+function startRace() { $('rres').hidden = true; doReset(); race.start(); closeMenu(); }
+$('bRace').onclick = () => { sound.init(); sound.blip('ui'); startRace(); };
+const raceBest = store.get('raceBest', {});
+function showResult(r) {
+  if (!r) return;
+  const id = track.def.id, nb = !raceBest[id] || r.total > raceBest[id]; if (nb) { raceBest[id] = r.total; store.set('raceBest', raceBest); }
+  const reward = Math.max(50, Math.round(r.total / 20)); addCoins(reward);
+  const pl = Object.entries(r.pens).map(([k, n]) => `<li><span>${race.PEN_NAME[k]} × ${n}</span><b class="neg">−${fmtN(n * PEN[k])}</b></li>`).join('');
+  $('rresBody').innerHTML = `<ul>
+    <li><span>Rundenzeit</span><b>${fmtT(r.time)}</b></li>
+    <li><span>Driftpunkte</span><b>${fmtN(r.drift)}</b></li>
+    <li><span>Clips ${r.clipsHit}/${r.clipsTotal}</span><b>+${fmtN(r.clip)}</b></li>${pl}
+    <li class="tot"><span>Gesamt</span><b>${fmtN(r.total)}</b></li></ul>
+    <p>${nb ? 'Neuer Bestwert auf dieser Strecke!' : 'Bestwert: ' + fmtN(raceBest[id])} · +${fmtN(reward)} Münzen</p>`;
+  $('rres').hidden = false; paused = true; game.classList.add('paused'); input.clear(); sound.blip('lap');
+}
+$('rAgain').onclick = () => startRace();
+$('rMenu').onclick = () => { $('rres').hidden = true; doReset(); openMenu('home'); };
 $('bQuit').onclick = () => native && native.quit();
 function updNow() { if ($('scName')) { const M = models[cur], ts = statsOf(M); $('scName').textContent = M.name; $('scSpec').textContent = ratedHp(ts) + ' PS · ' + Math.round(1250 * ts.mass) + ' kg · 7-Gang-DKG · Heckantrieb'; } $('mNow').textContent = models[cur].name + '  /  ' + track.def.name + '  /  ' + ratedHp(statsOf(models[cur])) + ' PS'; $('mCoins').textContent = fmtN(coins); }
 // Tasten-Hinweise unten im Menü, je nach Eingabegerät
@@ -635,6 +661,7 @@ function hud(dt) {
   const rf = drive.rpm / drive.red; $('hRpm').style.width = (rf * 100).toFixed(1) + '%'; $('hRpm').classList.toggle('red', rf > 0.9); $('hRpmN').textContent = Math.round(drive.rpm / 100) * 100;
   if (hudT <= 0) {
     hudT = 0.1;
+    $('rinfo').textContent = race.hud();
     $('hPts').textContent = fmtN(score.pts); $('hBest').textContent = fmtN(score.best); $('hCoins').textContent = fmtN(coins);
     $('hLap').textContent = fmtT(score.lapT); const lb = lapBest[track.def.id]; $('hBestLap').textContent = lb ? fmtT(lb) : '–';
   }
@@ -749,7 +776,7 @@ function loop(t) {
   if (paused && hintPad !== input.usingPad) updHints();
   if (!paused) {
     car.drive = drive.factor; drive.manual = settings.gearbox === 'manual';
-    acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
+    if (race.frozen) { acc = 0; car.s.u = car.s.v = car.s.r = 0; } else { acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; } }
     // Drift-Zone und Nähe zur gelb-schwarzen Außenwand bestimmen den Bonus
     let zoneOn = false, prox = 0;
     for (const z of track.zones || []) if (inZone(car.s.ti, z, track.N)) {
@@ -758,19 +785,8 @@ function loop(t) {
       prox = Math.max(prox, Math.min(1, Math.max(0, 1 - dist / 3.5)));
     }
     score.zoneOn = zoneOn; score.prox = prox;
-    // Clip-Felder: Heck (Hinterachse) im Feld und am Driften -> Bonus, einmal pro Runde und Feld
-    if (TG && TG.userData.clips && car.s.drift) {
-      const ch = Math.cos(car.s.h), sh = Math.sin(car.s.h), rx = car.s.x - WHEELBASE.B * ch, ry = car.s.y - WHEELBASE.B * sh;
-      const nr = track.nearest(rx, ry, car.s.ti), n = track.NRM[nr.i], p = track.T[nr.i], so = (rx - p[0]) * n[0] + (ry - p[1]) * n[1];
-      for (const cl of TG.userData.clips) {
-        if (cl.hitLap === score.lap || !inZone(nr.i, cl, track.N)) continue;
-        const lat = so * cl.side; if (lat < cl.o0 - 0.5 || lat > cl.o1 + 0.8) continue;
-        cl.hitLap = score.lap;
-        const ang = Math.abs(Math.atan2(car.s.v, Math.max(car.s.u, 0.1))) * 57.3, pts = Math.round(250 + ang * 12);
-        score.combo += pts; toast('CLIP ' + cl.kind.toUpperCase() + '  +' + pts); sound.blip('bank');
-        cl.mesh.material.color.set(0x3ddc84); setTimeout(() => cl.mesh.material.color.set(0xff7a2a), 2500);
-      }
-    }
+    // Clip-Felder (Abdeckung), Hütchen, Strafen und Countdown im Rennmodus
+    race.update(dt);
     score.update(dt, car, track, (zoneOn ? 1.5 : 1) * (1 + 1.5 * prox));
     drive.update(dt, car, K);
     for (const ev of drive.events.splice(0)) { if (ev === 'kick') { sound.shift(); flame(true); continue; } if (ev === 'limit') { sound.limit(); if (Math.random() < 0.5) flame(false); } else { sound.shift(); if (ev === 'up') flame(true); } }
@@ -779,6 +795,7 @@ function loop(t) {
     for (const ev of score.events.splice(0)) {
       sound.blip(ev); score.flashSub = '';
       if (ev === 'bank') { store.set('best', score.best); const g = Math.max(1, Math.round(score.lastGain / 10)); addCoins(g); score.flashSub = '+' + fmtN(g) + ' Münzen'; }
+      if (ev === 'lap' && race.on) { showResult(race.finish()); continue; }
       if (ev === 'lap') {
         const id = track.def.id; let bonus = 100;
         if (!lapBest[id] || score.lastLap < lapBest[id]) { lapBest[id] = score.lastLap; store.set('laps', lapBest); score.flash = 'Neue Bestzeit ' + fmtT(score.lastLap); bonus += 250; } else score.flash = 'Runde ' + fmtT(score.lastLap);

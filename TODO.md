@@ -3,8 +3,6 @@
 Was gewünscht, aber noch nicht (oder nur teilweise) umgesetzt ist. Erledigtes wird gestrichen.
 
 ## Noch offen
-- [ ] **Clip-Wertung nach Abdeckung**: Punkte danach, wie viel vom Clip-Feld man wirklich berührt hat (bisher: einmal drin = Bonus nach Winkel).
-- [ ] **Rennmodus / Run-Modus**: Pflicht-Clips perfekt treffen, Hütchen umfahren oder nicht umfahren, Strafen.
 - [ ] **Themen-Strecken**: Winter (etwas rutschig, heller, Schnee), Berg (anderes Gras), weitere.
 - [ ] **Motorsound wie echter Reihensechser**: Entscheidung offen: CC0-Samples, gekauftes Soundpack oder eigene Aufnahme. Bis dahin synthetischer Sound.
 - [ ] **Weitere Autos im gleichen Stil**: Sketchfab-Modelle aus demselben Set (Thcyrax, CC BY) – müssen von dir heruntergeladen werden.
@@ -13,7 +11,13 @@ Was gewünscht, aber noch nicht (oder nur teilweise) umgesetzt ist. Erledigtes w
 - [ ] **Scheinwerfer weiter verbessern**: Reflektor, Projektorlinse und Blinker sind drin; echte M4-Form (sechseckige Tagfahrlicht-Grafik) fehlt noch.
 - [ ] **Licht-Glühen prüfen**: Glanzpunkte auf den Leuchtengläsern sind abgeschwächt; wenn es noch irgendwo komisch glüht, bitte Screenshot.
 
-## Erledigt (diese Runde)
+- [ ] **Rennmodus ausbauen**: mehrere Runden wählbar, Bestenliste pro Strecke im Menü anzeigen, Geist-Auto der besten Runde.
+- [ ] **Rauch bei Radschlupf prüfen**: Seit dem echten Radschlupf qualmt Vollgas in niedrigen Gängen sehr stark – bei Bedarf dosieren.
+
+## Erledigt
+- [x] Clip-Wertung nach Abdeckung: überfahrene Abschnitte leuchten grün, Punkte = Abdeckung × Driftwinkel (ab 90 % Bonus)
+- [x] Rennmodus („Rennen“ im Menü): Countdown, eine gewertete Runde, 12 Pflicht-Clips, Hütchen an den Clip-Kanten, Strafen (Hütchen −250, Clip verpasst −500, Mauer −300, Ausritt −200, Dreher −300), Ergebnis mit Bestwert pro Strecke und Münzen
+
 - [x] Garage ohne Dyno-Bühne, Auto steht auf dem Hallenboden; Werkstatt-Deko (Hebebühne, Motor am Ständer, Reifen- und Teileregal, Fässer, Kompressor, TUNING-Leuchtschrift)
 - [x] Kamera in Garage/Menü mit der Maus drehen, Zoom per Mausrad (auch beim Fahren)
 - [x] Setup-Regler gesperrt → Hinweis mit Knopf „Zu den Teilen“

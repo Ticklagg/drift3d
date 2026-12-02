@@ -306,3 +306,28 @@ label.locked{opacity:.5}
 .unlockbox{display:grid;gap:4px;padding:10px 12px;margin-bottom:8px;border-radius:8px;border:1px solid rgba(255,106,19,.5);background:rgba(255,106,19,.1);font:12px var(--mono);color:#e9e9ec}
 .unlockbox b{font:600 15px var(--font);text-transform:uppercase;color:var(--acc)}
 .unlockbox button{justify-self:start;margin-top:4px;min-height:34px;padding:0 14px;border-radius:8px;border:0;background:var(--acc);color:#140800;font:600 13px var(--font);text-transform:uppercase;cursor:pointer}
+
+/* Rennmodus */
+#rinfo{display:block;margin-top:4px;font:600 13px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);font-style:normal}
+#rinfo:empty{display:none}
+.rbig{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%) scale(.8);text-align:center;color:#fff;pointer-events:none;opacity:0;z-index:5}
+.rbig b{display:block;font:clamp(70px,12vw,150px)/1 var(--display);text-shadow:4px 4px 0 #000c}
+.rbig small{display:block;font:600 16px var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.rbig.on{animation:rbig .9s ease-out}
+@keyframes rbig{0%{opacity:0;transform:translate(-50%,-50%) scale(1.4)}15%{opacity:1;transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.95)}}
+.paused .rbig{display:none}
+.rres{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,8,.45);z-index:30}
+.rres[hidden]{display:none}
+.rcard{width:min(420px,92vw);padding:22px 24px;border-radius:12px;background:rgba(11,12,15,.94);border:1px solid var(--line);color:var(--ink);box-shadow:0 20px 60px #0009}
+.rcard>small{font:600 12px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.rcard h2{margin:2px 0 12px;font:34px/1 var(--display);text-transform:uppercase}
+.rcard ul{list-style:none;margin:0;padding:0}
+.rcard li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font:500 17px var(--font)}
+.rcard li b{font-weight:700}
+.rcard li b.neg{color:#ff6b5e}
+.rcard li.tot{border:0;padding-top:12px;font-size:22px}
+.rcard li.tot b{color:var(--acc);font:30px/1 var(--display)}
+.rcard p{margin:10px 0 16px;color:var(--dim);font:500 15px var(--font)}
+.rbtns{display:flex;gap:8px}
+.rbtns button{flex:1;min-height:42px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font:700 16px var(--font);text-transform:uppercase;letter-spacing:.06em;cursor:pointer}
+.rbtns button.go{background:#ff6a13;border-color:#ff6a13;color:#140800}
