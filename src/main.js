@@ -160,13 +160,12 @@ function effects(dt) {
   const c = car.s, w = rearWheels();
   if (!paused && c.slide > 0 && lastRW) {
     addMark(lastRW[0], w[0]); addMark(lastRW[1], w[1]);
-    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2, c.dirt > 0.2 ? 0xb8a586 : 0xeeeeee);
+    if (Math.random() < 0.35 + c.slide * 0.6) for (const p of w) spawnSmoke(p[0], 0.4, p[1], (Math.random() - .5) * 2, (Math.random() - .5) * 2);
   }
   lastRW = !paused && c.slide > 0 ? w : null;
-  // Staub auf Wiese/Kies, Erdbrocken von dreckigen Reifen auf dem Asphalt
+  // Staub nur auf Wiese/Kies selbst; dreckige Reifen rutschen nur (siehe Physik)
   if (!paused && car.speed > 4) {
     if ((c.surf === 'grass' || c.surf === 'gravel') && Math.random() < 0.6) for (const p of w) spawnSmoke(p[0], 0.3, p[1], (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, c.surf === 'gravel' ? 0xcdb98e : 0x8f8a5c, 0.7);
-    else if (c.dirt > 0.15 && Math.random() < c.dirt * 0.5) { const p = w[Math.random() < 0.5 ? 0 : 1]; spawnSmoke(p[0], 0.15, p[1], (Math.random() - .5) * 0.6, (Math.random() - .5) * 0.6, 0x6b5a3c, 0.35); }
   }
   for (const o of smoke) { if (o.l <= 0) continue; o.l -= dt * 0.55; o.s.position.x += o.vx * dt; o.s.position.z += o.vz * dt; o.s.position.y += dt * 0.9; o.s.scale.setScalar(1 + (1 - o.l) * 5); o.s.material.opacity = Math.max(0, o.l) * 0.42; if (o.l <= 0) o.s.visible = false; }
 }
@@ -460,6 +459,8 @@ function applyGfx() {
 function applyOutlines() { outlines.forEach(o => o.visible = settings.outlines); edgePass.uniforms.strength.value = settings.outlines ? 1 : 0; $('mOut').textContent = 'Konturen: ' + (settings.outlines ? 'an' : 'aus'); }
 function applyCam() { $('mCam').textContent = 'Kamera: ' + CAMS[settings.cam][0]; }
 const TODS = [[0, 'Tag'], [0.5, 'Abend'], [1, 'Nacht']];
+function applyGearbox() { $('mGearbox').textContent = 'Getriebe: ' + (settings.gearbox === 'manual' ? 'Manuell (Q/E)' : 'Automatik'); }
+$('mGearbox').onclick = () => { settings.gearbox = settings.gearbox === 'manual' ? 'auto' : 'manual'; applyGearbox(); saveSettings(); };
 function applyTod() { $('mTod').textContent = 'Tageszeit: ' + (TODS.find(t => t[0] === settings.tod) || TODS[0])[1]; }
 $('mRetro').textContent = 'PS1-Texturen: ' + (settings.retro ? 'an' : 'aus');
 $('mRetro').onclick = () => { settings.retro = !settings.retro; saveSettings(); location.reload(); };
@@ -652,7 +653,7 @@ function handleActions() {
       else if (a === 'ok') { const el = document.activeElement; if (el && el.tagName === 'BUTTON' && el.closest('#menu')) el.click(); else if (screen === 'home') closeMenu(); }
       continue;
     }
-    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn;
+    if (a === 'menu') openMenu(); else if (a === 'reset') doReset(); else if (a === 'cam') nextCam(); else if (a === 'lights') lightsOn = !lightsOn; else if (a === 'shiftUp' && drive.manual) drive.shift(1); else if (a === 'shiftDown' && drive.manual) drive.shift(-1);
   }
 }
 let last = performance.now(), acc = 0, rumT = 0;
@@ -665,6 +666,7 @@ function loop(t) {
   const inGarage = paused && screen === 'garage';
   if (paused && hintPad !== input.usingPad) updHints();
   if (!paused) {
+    car.drive = drive.factor; drive.manual = settings.gearbox === 'manual';
     acc += dt; while (acc >= H) { car.step(H, K, track); acc -= H; }
     // Drift-Zone und Nähe zur gelb-schwarzen Außenwand bestimmen den Bonus
     let zoneOn = false, prox = 0;
@@ -676,7 +678,7 @@ function loop(t) {
     score.zoneOn = zoneOn; score.prox = prox;
     score.update(dt, car, track, (zoneOn ? 1.5 : 1) * (1 + 1.5 * prox));
     drive.update(dt, car, K);
-    for (const ev of drive.events.splice(0)) { if (ev === 'limit') { sound.limit(); if (Math.random() < 0.5) flame(false); } else { sound.shift(); if (ev === 'up') flame(true); } }
+    for (const ev of drive.events.splice(0)) { if (ev === 'kick') { sound.shift(); flame(true); continue; } if (ev === 'limit') { sound.limit(); if (Math.random() < 0.5) flame(false); } else { sound.shift(); if (ev === 'up') flame(true); } }
     if (car.s.wall) { sound.hit(car.s.wall); shake = Math.min(0.6, car.s.wall * 0.05); input.rumble(Math.min(1, car.s.wall / 10), 0.6, 180); }
     rumT -= dt; if (car.s.slide > 0.2 && rumT <= 0) { input.rumble(0, car.s.slide * 0.35, 90); rumT = 0.08; }
     for (const ev of score.events.splice(0)) {
@@ -713,7 +715,7 @@ function loop(t) {
   const sel = store.get('trackSel', 'p1');
   selectTrack(allTracks().find(t => t.id === sel) || PRESETS[0]);
   const n = store.get('car', null); let i = models.findIndex(x => x.name === n && owned.has(x.name)); setCar(i >= 0 ? i : 0);
-  retroTextures(scene); syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); $('gCoins').textContent = fmtN(coins); updNow();
+  retroTextures(scene); syncUI(); applyGfx(); applyOutlines(); applyCam(); applyTod(); applyGearbox(); $('gCoins').textContent = fmtN(coins); updNow();
   game.classList.add('paused'); show('home');
   game.addEventListener('pointerdown', () => sound.init(), { once: true });
   $('msg').remove();

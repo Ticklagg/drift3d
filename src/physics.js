@@ -18,10 +18,12 @@ const camberGrip = d => { const a = Math.abs(d); return 1 + 0.035 * Math.min(a, 
 const A = 1.2, B = 1.4, L = A + B, g = 9.81, MU = 1.05, KB = 5, KR = 1.5;
 const tire = (al, k = 10) => -Math.sin(1.4 * Math.atan(k * al));
 export const WHEELBASE = { A, B };
+const CORNERS = [[2.3, 0.92], [2.3, -0.92], [-2.3, 0.92], [-2.3, -0.92], [0, 0.95], [0, -0.95]]; // Karosserie-Ecken (+ Seitenmitte)
 
 export class Car {
   constructor() {
     this.P = { ...DEF }; this.setup = { ...SETUP_DEF };
+    this.drive = 1; // Antriebsfaktor aus dem Getriebe (Gang × Drehmoment)
     this.m = 1250; this.I = 2300; this.carPow = 1; this.carGrip = 1; this.top = 62; this.steerAdd = 0; this.rearF = 1;
   }
   setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; this.top = st.top || 62; this.steerAdd = st.steerAdd || 0; this.rearF = st.rear || 1; }
@@ -61,10 +63,10 @@ export class Car {
     const hw = track.TW / 2, off = nr.d;
     const surf = off < hw ? 'asphalt' : off < hw + 1.5 ? 'curb' : off < hw + 3.2 ? 'grass' : 'gravel'; c.surf = surf;
     const SURF = { asphalt: [MU, 14], curb: [MU * 0.92, 16], grass: [0.5, 26], gravel: [0.6, 140] }[surf];
-    // Dreckige Reifen: auf Wiese/Kies sammelt sich Dreck, auf Asphalt wird er über ~150 m abgefahren
+    // Dreckige Reifen: auf Wiese/Kies sammelt sich Dreck, auf Asphalt wird er über ~60 m abgefahren
     if (surf === 'grass' || surf === 'gravel') c.dirt = Math.min(1, c.dirt + dt * (surf === 'gravel' ? 2 : 1.2) * Math.min(1, spd / 5));
-    else c.dirt = Math.max(0, c.dirt - dt * spd / 150);
-    const mu = SURF[0] * (1 - 0.3 * c.dirt) * P.grip * this.carGrip;
+    else c.dirt = Math.max(0, c.dirt - dt * spd / 90); // nach ~90 m Asphalt wieder sauber
+    const mu = SURF[0] * (1 - 0.42 * c.dirt) * P.grip * this.carGrip; // dreckige Reifen: deutlich weniger Grip
     // Gewichtsverlagerung: längs (Bremsen/Beschleunigen) und quer (Kurve), gedämpft
     const hCG = 0.52 + S.height * 0.012, damp = Math.min(1, dt * 4 * S.damp); // Last wandert gedämpft, nicht schlagartig
     c.lt += (Math.max(-0.3, Math.min(0.3, c.ax * hCG / L / g)) - c.lt) * damp;
@@ -77,7 +79,7 @@ export class Car {
     const us = Math.max(Math.abs(c.u), 3), dir = c.u < -0.5 ? -1 : 1;
     const af = Math.atan2(c.v + A * c.r, us) - st * dir, ar = Math.atan2(c.v - B * c.r, us);
     let FxR = 0, FxF = 0;
-    if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
+    if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * this.drive * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
     if (brake) {
       if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * muF * Nf * 0.75 * (S.brakeBal / 0.62) * K.brake; FxR += -sg * mu * Nr * 0.55 * ((1 - S.brakeBal) / 0.38) * K.brake; }
       else FxR = c.u > -14 ? -6500 * K.brake : 0; // Rückwärtsgang, max ~50 km/h
@@ -119,15 +121,27 @@ export class Car {
     let ch = Math.cos(c.h), sh = Math.sin(c.h);
     let vx = c.u * ch - c.v * sh, vy = c.u * sh + c.v * ch;
     c.x += vx * dt; c.y += vy * dt; c.h += c.r * dt;
-    // Reifenmauer
+    // Wand-Kollision mit allen vier Ecken der Karosserie (4,7 m × 1,9 m), nicht nur dem Mittelpunkt
     c.wall = 0;
-    const W = track.WALL - 1.1;
-    if (nr.d > W) {
-      const nx = (c.x - nr.px) / (nr.d || 1), ny = (c.y - nr.py) / (nr.d || 1);
-      c.x = nr.px + nx * W; c.y = nr.py + ny * W;
-      const vn = vx * nx + vy * ny;
-      if (vn > 0) { vx -= 1.5 * vn * nx; vy -= 1.5 * vn * ny; vx *= 0.85; vy *= 0.85; c.r *= 0.6; c.wall = vn > 3 ? vn : 0; }
-      ch = Math.cos(c.h); sh = Math.sin(c.h); c.u = vx * ch + vy * sh; c.v = -vx * sh + vy * ch;
+    const lim = track.WALL - 0.25;
+    for (let pass = 0; pass < 2; pass++) {
+      ch = Math.cos(c.h); sh = Math.sin(c.h);
+      let pen = 0, nx = 0, ny = 0, lx = 0, ly = 0;
+      for (const [ox, oz] of CORNERS) {
+        const wx = c.x + ox * ch - oz * sh, wy = c.y + ox * sh + oz * ch, n = track.nearest(wx, wy, c.ti);
+        if (n.d > lim && n.d - lim > pen) { pen = n.d - lim; nx = (wx - n.px) / (n.d || 1); ny = (wy - n.py) / (n.d || 1); lx = wx - c.x; ly = wy - c.y; }
+      }
+      if (pen <= 0) break;
+      c.x -= nx * pen; c.y -= ny * pen;
+      // Geschwindigkeit am Kontaktpunkt (inkl. Drehung) gegen die Wandnormale
+      const pvx = vx - c.r * ly, pvy = vy + c.r * lx, vn = pvx * nx + pvy * ny;
+      if (vn > 0) {
+        const j = 1.4 * vn; // Stoß mit etwas Rückprall
+        vx -= j * nx * 0.75; vy -= j * ny * 0.75;
+        c.r -= (lx * ny - ly * nx) * j * 0.18; // außermittiger Einschlag dreht das Auto
+        vx *= 0.9; vy *= 0.9; c.wall = Math.max(c.wall, vn > 3 ? vn : 0);
+      }
+      c.u = vx * ch + vy * sh; c.v = -vx * sh + vy * ch;
     }
     c.slide = ((Math.abs(ar) > 0.14 || c.spin || K.hb) && spd > 4) ? Math.min(1, Math.abs(ar) * 3 + (c.spin ? 0.5 : 0)) : 0;
   }

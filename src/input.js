@@ -1,10 +1,10 @@
 // Eingabe: Tastatur, Touch (Buttons oder Neigen) und Gamepad, frei belegbar
-export const ACTIONS = [['gas', 'Gas'], ['brake', 'Bremse / Rückwärts'], ['left', 'Links lenken'], ['right', 'Rechts lenken'], ['hb', 'Handbremse'], ['cam', 'Kamera'], ['lights', 'Licht an/aus'], ['reset', 'Neustart'], ['menu', 'Pause / Menü']];
+export const ACTIONS = [['gas', 'Gas'], ['brake', 'Bremse / Rückwärts'], ['left', 'Links lenken'], ['right', 'Rechts lenken'], ['hb', 'Handbremse'], ['clutch', 'Kupplung (Kick)'], ['shiftUp', 'Hochschalten'], ['shiftDown', 'Runterschalten'], ['cam', 'Kamera'], ['lights', 'Licht an/aus'], ['reset', 'Neustart'], ['menu', 'Pause / Menü']];
 export const PAD_ENABLED = false; // auf true setzen, um Controller wieder zu erlauben
-const HOLD = new Set(['gas', 'brake', 'left', 'right', 'hb']);
+const HOLD = new Set(['gas', 'brake', 'left', 'right', 'hb', 'clutch']);
 export const DEF_CFG = {
-  keys: { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], hb: ['Space', ''], cam: ['KeyC', ''], lights: ['KeyL', ''], reset: ['KeyR', ''], menu: ['Escape', 'KeyP'] },
-  pad: { gas: 7, brake: 6, hb: 0, left: 14, right: 15, cam: 3, lights: 5, reset: 2, menu: 9 },
+  keys: { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], hb: ['Space', ''], clutch: ['ShiftLeft', ''], shiftUp: ['KeyE', ''], shiftDown: ['KeyQ', ''], cam: ['KeyC', ''], lights: ['KeyL', ''], reset: ['KeyR', ''], menu: ['Escape', 'KeyP'] },
+  pad: { gas: 7, brake: 6, hb: 0, left: 14, right: 15, cam: 3, lights: 5, reset: 2, menu: 9, clutch: 4, shiftUp: -1, shiftDown: -1 },
   axis: 0, invert: false, dead: 0.12, curve: 1.4, rumble: true, rumbleStr: 1,
   tilt: false, tiltSens: 1, touchSize: 1
 };
@@ -26,7 +26,7 @@ export class Input {
     this.cfg.keys = Object.assign(clone(DEF_CFG.keys), (saved && saved.keys) || {});
     this.cfg.pad = Object.assign(clone(DEF_CFG.pad), (saved && saved.pad) || {});
     this.root = root;
-    this.keys = { left: 0, right: 0, gas: 0, brake: 0, hb: 0 };
+    this.keys = { left: 0, right: 0, gas: 0, brake: 0, hb: 0, clutch: 0 };
     this.touch = { left: 0, right: 0, gas: 0, brake: 0, hb: 0 };
     this.K = { steer: 0, gas: 0, brake: 0, hb: 0, analog: false };
     this.actions = []; this.padPrev = []; this.usingPad = false; this.padName = ''; this.capture = null; this.tiltVal = 0;
@@ -121,7 +121,7 @@ export class Input {
       edge(1, 'back'); edge(12, 'up'); edge(13, 'down'); edge(14, 'leftNav'); edge(15, 'rightNav'); edge(0, 'ok');
       for (let i = 0; i < p.buttons.length; i++) this.padPrev[i] = !!p.buttons[i].pressed;
     }
-    Object.assign(this.K, { steer, gas, brake, hb, analog });
+    Object.assign(this.K, { steer, gas, brake, hb, analog, clutch: k.clutch || 0 });
     return this.K;
   }
 }
