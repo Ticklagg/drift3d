@@ -200,3 +200,72 @@ export function addInterior(body, C = M4_CABIN) {
   G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(hx, top - 0.03, wz * 0.7), new THREE.Vector3(hx, low + 0.05, -wz * 0.8)]), 4, r * 0.9, 6), cageMat));
   for (const s of [-1, 1]) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(hx, top - 0.04, s * wz * 0.7), new THREE.Vector3(C.back + 0.15, C.belt - 0.1, s * wz * 0.7)]), 4, r * 0.9, 6), cageMat));
 }
+
+// ---------- Lichter als echte 3D-Teile (statt Textur auf der gewölbten Leuchte) ----------
+// Die Teile werden per Strahl auf die Oberfläche der Modell-Leuchte gesetzt und folgen ihrer Wölbung.
+export const ledHeadMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0xfff1d6, emissiveIntensity: 0.15, roughness: 0.3 });
+export const ledDrlMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0xfff6e8, emissiveIntensity: 0.15, roughness: 0.3 });
+export const ledTailMat = new THREE.MeshStandardMaterial({ color: 0x5a0a08, emissive: 0xff0000, emissiveIntensity: 0.05, roughness: 0.35 });
+export const ledBlinkMat = new THREE.MeshStandardMaterial({ color: 0xb8661c, emissive: 0xff8a1a, emissiveIntensity: 0, roughness: 0.35 });
+const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 1, roughness: 0.12 });
+const lensDark = new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: 0.4, roughness: 0.25 });
+
+function surfaceProbe(mesh) {
+  const rc = new THREE.Raycaster();
+  return (origin, dir) => { rc.set(origin, dir); const h = rc.intersectObject(mesh, false)[0]; if (!h) return null; const n = h.face.normal.clone().transformDirection(mesh.matrixWorld); if (n.dot(dir) > 0) n.negate(); return { p: h.point, n }; };
+}
+// Abgerundetes Rechteck als geschlossene Röhre (LED-Ring), in der Ebene u (quer) / v (hoch)
+function ringTube(w, h, r, tube) {
+  const pts = [], seg = 10;
+  const corners = [[w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI], [w / 2 - r, -h / 2 + r, Math.PI * 1.5]];
+  for (const [cx, cy, a0] of corners) for (let k = 0; k <= seg; k++) { const a = a0 + k / seg * Math.PI / 2; pts.push(new THREE.Vector3(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 64, tube, 6, true);
+}
+const place = (obj, hit, lift = 0.004) => { obj.position.copy(hit.p).addScaledVector(hit.n, lift); obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), hit.n); };
+
+export function addLightModels(root, lights) {
+  root.updateMatrixWorld(true);
+  const meshes = {}; root.traverse(o => { if (o.isMesh && /^(head|tail)[LR]$/.test(o.name)) meshes[o.name] = o; });
+  const G = new THREE.Group(); G.name = 'lights3d'; root.add(G);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const toLocal = h => { h.p.applyMatrix4(inv); h.n.transformDirection(inv); return h; };
+  // Scheinwerfer: zwei LED-Ringe mit Projektorlinse, LED-Leiste darüber
+  for (const key of ['headL', 'headR']) {
+    const m = meshes[key], a = lights[key]; if (!m || !a) continue;
+    const probe = surfaceProbe(m), c = a.center, sz = a.size, out = Math.sign(c.z) || 1;
+    const hitAt = (z, y) => { const o = new THREE.Vector3(c.x + 2, y, z).applyMatrix4(root.matrixWorld); const h = probe(o, new THREE.Vector3(-1, 0, 0).transformDirection(root.matrixWorld)); return h && toLocal(h); };
+    const ringW = sz.z * 0.3, ringH = Math.min(sz.y * 0.62, ringW * 0.85);
+    for (const f of [-0.17, 0.17]) { // innen/außen
+      const z = c.z + out * f * sz.z, y = c.y - sz.y * 0.05, h = hitAt(z, y); if (!h) continue;
+      const ring = new THREE.Mesh(ringTube(ringW, ringH, ringH * 0.38, 0.007), ledHeadMat); place(ring, h, 0.006); G.add(ring);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(ringH * 0.22, ringH * 0.26, 0.02, 16), chromeMat); place(lens, h, 0.004); lens.rotateX(Math.PI / 2); G.add(lens);
+      const proj = new THREE.Mesh(new THREE.CircleGeometry(ringH * 0.16, 16), lensDark); place(proj, h, 0.016); G.add(proj);
+    }
+    // LED-Leiste: folgt der Oberfläche oberhalb der Ringe
+    const pts = [];
+    for (let k = 0; k <= 10; k++) { const t = k / 10, z = c.z + out * (-0.36 + 0.78 * t) * sz.z, y = c.y + sz.y * (0.3 - 0.08 * Math.abs(t - 0.45)); const h = hitAt(z, y); if (h) pts.push(h.p.clone().addScaledVector(h.n, 0.006)); }
+    if (pts.length > 3) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.006, 6), ledDrlMat));
+  }
+  // Rücklichter: drei OLED-Paneele in L-Form aus Segmenten + Blinker
+  for (const key of ['tailL', 'tailR']) {
+    const m = meshes[key], a = lights[key]; if (!m || !a) continue;
+    const probe = surfaceProbe(m), c = a.center, sz = a.size, out = Math.sign(c.z) || 1;
+    const hitAt = (z, y) => { const o = new THREE.Vector3(c.x - 2, y, z).applyMatrix4(root.matrixWorld); const h = probe(o, new THREE.Vector3(1, 0, 0).transformDirection(root.matrixWorld)); return h && toLocal(h); };
+    // Nach hinten zeigende Glasfläche abtasten und darin die Segmente verteilen
+    let z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) {
+      const z = c.z - sz.z / 2 + sz.z * i / 24, y = c.y - sz.y / 2 + sz.y * j / 24, h = hitAt(z, y);
+      if (h && h.n.x < -0.12) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+    if (z0 > z1) continue;
+    const W = z1 - z0, Hh = y1 - y0, zIn = out > 0 ? z0 : z1, zOutE = out > 0 ? z1 : z0;
+    // Zwei durchgehende Lichtbänder entlang der Glasfläche, außen senkrecht verbunden (L-Form)
+    const band = yy => { const pts = []; for (let k = 0; k <= 14; k++) { const z = zIn + out * W * (0.12 + 0.84 * k / 14), h = hitAt(z, yy); if (h) pts.push(h.p.clone().addScaledVector(h.n, 0.005)); } return pts; };
+    const up = band(y0 + Hh * 0.68), lo = band(y0 + Hh * 0.3);
+    for (const pts of [up, lo]) if (pts.length > 3) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.007, 6), ledTailMat));
+    if (up.length && lo.length) G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([lo[lo.length - 1], up[up.length - 1]]), 4, 0.007, 6), ledTailMat));
+    const hb = hitAt(zIn + out * W * 0.08, y0 + Hh * 0.55);
+    if (hb) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.006), ledBlinkMat); place(b, hb, 0.004); G.add(b); }
+  }
+  return G;
+}

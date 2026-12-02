@@ -12,8 +12,9 @@ export function makeCarMaterials(color) {
   // Auto-Texturen glatt filtern, damit Lack, Glas und Lichter zusammenpassen
   const lin = t => { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.userData.smooth = true; return t; };
   const mirror = m => { for (const k of ['map', 'emissiveMap']) { const t = m[k]; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; } return m; };
-  const head = () => new THREE.MeshPhongMaterial({ map: headTexHD(false), emissiveMap: headTexHD(true), emissive: 0xffffff, emissiveIntensity: 0.08, shininess: 110, specular: 0x888888 });
-  const tail = () => new THREE.MeshPhongMaterial({ map: tailTexHD(false), emissiveMap: tailTexHD(true), emissive: 0xffffff, emissiveIntensity: 0.05, shininess: 100, specular: 0x664444 });
+  // Leuchtengläser: klar bzw. rauchrot, ohne Textur; die Leuchtmittel sind eigene 3D-Teile (carparts.js)
+  const head = () => new THREE.MeshPhysicalMaterial({ color: 0x1c2026, metalness: 0.5, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03 });
+  const tail = () => new THREE.MeshPhysicalMaterial({ color: 0x5a0d0a, metalness: 0.1, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 });
   return {
     // Autolack: Metallic-Basis mit Klarlack darüber, spiegelt die Umgebung (Farbe frei wählbar)
     paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 }),
@@ -21,7 +22,7 @@ export function makeCarMaterials(color) {
     grille: new THREE.MeshLambertMaterial({ map: grilleTex() }),
     // Scheiben: dunkel getönt, undurchsichtig, glatt spiegelnd
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a0d12, metalness: 0, roughness: 0.12, clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 0.35 }),
-    headL: head(), headR: mirror(head()), tailL: tail(), tailR: mirror(tail()),
+    headL: head(), headR: head(), tailL: tail(), tailR: tail(),
     lip: new THREE.MeshPhysicalMaterial({ color: 0xff6a13, metalness: 0.2, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
     tireSide: new THREE.MeshLambertMaterial({ map: lin(tireSideTex()) }),
     tread: new THREE.MeshLambertMaterial({ map: lin(treadTex()) }),

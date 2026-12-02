@@ -18,6 +18,7 @@ import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno }
 import { createGarage, GARAGE_POS } from './garage.js';
 import { WIND } from './trees.js';
 import { Drivetrain } from './drivetrain.js';
+import { ledHeadMat, ledDrlMat, ledTailMat } from './carparts.js';
 import { inZone } from './zones.js';
 import { retroTextures, RETRO } from './retro.js';
 
@@ -595,12 +596,9 @@ function syncCar(dt, inGarage) {
   headGlow.forEach(g => { g.material.opacity = lit ? 0.35 : 0; g.scale.setScalar(0.35); }); // nur kleiner Lichtpunkt, das Leuchten kommt von den LEDs
   tailGlow.forEach(g => { g.material.opacity = brk ? 0.8 : lit ? 0.35 : 0; g.scale.setScalar(brk ? 0.6 : 0.45); });
   revGlow.forEach(g => g.material.opacity = rev ? 0.85 : 0);
-  // Leuchttexturen der Lichter (einzeln pro Seite)
-  if (M.mats) {
-    const mt = M.mats, hi = lit ? 4 : 0.08, ti = brk ? 4.5 : lit ? 1.6 : 0.05; // hell genug, damit sie im Bloom glühen
-    mt.headL.emissiveIntensity = mt.headR.emissiveIntensity = hi;
-    mt.tailL.emissiveIntensity = mt.tailR.emissiveIntensity = ti;
-  }
+  // 3D-Leuchtmittel: Tagfahrlicht immer an, Ringe bei Licht, Rücklicht bei Licht, Bremse heller
+  ledDrlMat.emissiveIntensity = 3; ledHeadMat.emissiveIntensity = lit ? 5 : 0.4;
+  ledTailMat.emissiveIntensity = brk ? 1.6 : lit ? 0.7 : 0.08; // nicht zu hell, sonst kippt Rot ins Orange
   brakeL.intensity = brk ? 1.5 : 0;
   headL.intensity = lit ? 900 : 0;
   for (const f of flames) { f.userData.t -= dt; f.material.opacity = f.userData.t > 0 ? 1 : 0; }

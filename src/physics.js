@@ -45,7 +45,8 @@ export class Car {
     else if (brake && Math.abs(c.sIn) > 0.5 && spd > 12) c.kick = Math.max(c.kick, 0.5);
     c.kick = Math.max(0, c.kick - dt);
     c.noGas = gas ? 0 : c.noGas + dt;
-    if (!c.drift && c.kick > 0 && Math.abs(beta) > 0.12 && spd > 8 && c.u > 0) { c.drift = true; c.dSpd = spd; }
+    // Drift beginnt durch Handbremse/Bremsen ODER von selbst, wenn das Heck unter Gas ausbricht (Power-Oversteer)
+    if (!c.drift && spd > 8 && c.u > 0 && Math.abs(beta) > 0.12 && (c.kick > 0 || (gas && (c.spin || Math.abs(beta) > 0.16)))) { c.drift = true; c.dSpd = spd; }
     if (c.drift && (Math.abs(beta) < 0.07 || spd < 5 || c.u <= 0 || c.noGas > 0.7)) c.drift = false;
     const grip = !c.drift && c.kick <= 0;
     const S = this.setup, lock = (S.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
@@ -87,10 +88,11 @@ export class Car {
     else if (c.kick > 0 && !c.drift) muR *= 0.78;
     if (grip) muR *= 1.08;
     const maxR = muR * Nr;
-    if (grip) FxR = Math.max(-maxR * 0.8, Math.min(maxR * 0.8, FxR)); // Traktionskontrolle
+    // keine Traktionskontrolle: zu viel Gas lässt die Hinterräder durchdrehen
     c.spin = gas && Math.abs(FxR) > maxR;
     FxR = Math.max(-maxR, Math.min(maxR, FxR));
-    const q = FxR / maxR, latR = grip ? maxR : maxR * Math.sqrt(Math.max(0.3, 1 - q * q * 0.7));
+    // Reibungskreis: je mehr Antriebskraft die Hinterräder übertragen, desto weniger Seitenführung bleibt
+    const q = FxR / maxR, latR = maxR * Math.sqrt(Math.max(0.2, 1 - q * q * (grip ? 0.85 : 0.7)));
     const Fyf = tire(af, kTire) * muF * Nf, Fyr = tire(ar, kTire) * latR;
     const kd = SURF[1];
     const ax = (FxR + FxF * cs - Fyf * sn - 0.42 * c.u * Math.abs(c.u) - kd * c.u) / m + c.v * c.r;
@@ -109,7 +111,7 @@ export class Car {
         const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.95) / 0.3)), as = P.assist * fade;
         ra = ra * (1 - 0.75 * as) + as * (9 * (be - c.bT) + 2.5 * dbe);
         if (gas && !K.hb && spd < c.dSpd) c.u += P.assist * 2.5 * P.pow * this.carPow * dt; // Handbremse: Hinterräder blockiert, kein Vortrieb
-      } else { const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.9) / 0.4)); ra += P.assist * fade * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; }
+      } else { const fade = (1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.9) / 0.4))) * (1 - 0.6 * K.gas); ra += P.assist * fade * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; } // Stabilisierung lässt unter Vollgas nach
     } else c.bPrev = 0;
     c.u += ax * dt; c.v += ay * dt; c.r += ra * dt;
     c.ax += ((ax - c.v * c.r) - c.ax) * 0.05; c.ay += ((ay + c.u * c.r) - c.ay) * 0.05;
