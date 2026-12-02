@@ -4,7 +4,7 @@ import { toon, OUT_MAT, outlines } from './gfx.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { makeCarMaterials, dressCar, lightAnchors } from './cardress.js';
-import { addWheelHardware, loadWheelModel } from './carparts.js';
+import { addWheelHardware, loadWheelModel, addInterior } from './carparts.js';
 
 export const COLORS = [['#ffd400', 'Gelb'], ['#f4f2ec', 'Weiß'], ['#e0322b', 'Rot'], ['#1f6fe0', 'Blau'], ['#17181c', 'Schwarz'], ['#ff7ab8', 'Pink'], ['#2fbf71', 'Grün'], ['#ff8a1f', 'Orange'], ['#8a5cf6', 'Lila']];
 
@@ -120,7 +120,7 @@ export async function loadCarModel(M, sp) {
   // Platzhalter ersetzen
   const vis = M.root.visible; M.root.clear(); M.root.add(holder); M.root.visible = vis;
   M.body = bodyG; M.wheels = wheels; M.wing = null; M.isModel = true;
-  if (mats) { paint = mats.paint; M.mats = mats; M.lights = lightAnchors(holder); addWheelHardware(wheels, await loadWheelModel()); }
+  if (mats) { paint = mats.paint; M.mats = mats; M.lights = lightAnchors(holder); addWheelHardware(wheels, await loadWheelModel()); addInterior(bodyG); }
   M.bodyMat = paint; if (paint && paint.color) M.defCol = '#' + paint.color.getHexString();
   return true;
 }

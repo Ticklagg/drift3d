@@ -548,11 +548,13 @@ function syncCar(dt, inGarage) {
   }
   M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y + car.setup.height * 0.01;
   wAng -= c.u * dt;
+  // Sturz aus dem Setup (oben nach innen geneigt)
+  for (const w of M.wheels) if (w.side) w.piv.rotation.x = w.side * (w.front ? car.setup.camberF : car.setup.camberR) * Math.PI / 180;
   for (const w of M.wheels) { if (w.front) w.piv.rotation.y = -c.st; w.spin.rotation.z = (w.front || !c.spin) ? wAng / w.r : (w.spin.rotation.z - dt * 40); }
   tailMat.color.set(input.K.brake > 0.05 || input.K.hb ? 0xff3b30 : (world.lampAmt > 0.3 ? 0xd0261e : 0x8a1612));
   const lit = lightsOn || world.lampAmt > 0.3, brk = (input.K.brake > 0.05 && c.u > -0.5) || !!input.K.hb; // Handbremse schaltet das Bremslicht mit ein
   const rev = c.u < -0.5;
-  headGlow.forEach(g => g.material.opacity = lit ? 0.95 : 0);
+  headGlow.forEach(g => { g.material.opacity = lit ? 0.35 : 0; g.scale.setScalar(0.35); }); // nur kleiner Lichtpunkt, das Leuchten kommt von den LEDs
   tailGlow.forEach(g => { g.material.opacity = brk ? 0.8 : lit ? 0.35 : 0; g.scale.setScalar(brk ? 0.6 : 0.45); });
   revGlow.forEach(g => g.material.opacity = rev ? 0.85 : 0);
   // Leuchttexturen der Lichter (einzeln pro Seite)

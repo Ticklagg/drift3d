@@ -96,7 +96,7 @@ export function dressCar(obj, mats) {
       if (sw === 'body' || sw === 4 || sw === 7) return 'paint';
       if (sw === 0) return 'grille';
       if (sw === 1 || sw === 2) return 'carbon';
-      if (sw === 3) return p.z > 170 && p.y < 100 ? (p.x > 0 ? 'headL' : 'headR') : 'glass';
+      if (sw === 3) { if (p.z > 170 && p.y < 100) return p.x > 0 ? 'headL' : 'headR'; if (p.z < -175) return 'carbon'; return 'glass'; } // hinten oben = Flügel-Endplatten
       if (sw === 5) return 'lip';
       if (sw === 6) return p.x > 0 ? 'tailL' : 'tailR';
       return 'paint';
