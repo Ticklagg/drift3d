@@ -1,7 +1,7 @@
 // Fahrphysik: Einspurmodell mit Heckantrieb, Drift-Assistent und Mauerkollision
 export const DEF = { grip: 1, pow: 1.1, steer: 50, rear: 1, assist: 1 };
 // Fahrwerks-Setup (in der Garage einstellbar)
-export const SETUP_DEF = { springF: 1, springR: 1, damp: 1, height: 0, camberF: -2, camberR: -1.5, press: 2.1, diff: 0.5, brakeBal: 0.62, steer: 50 };
+export const SETUP_DEF = { springF: 1, springR: 1, damp: 1, height: 0, camberF: -2, camberR: -1.5, press: 2.1, diff: 0.5, brakeBal: 0.62, steer: 50, final: 3.462, spread: 1, limiter: 7600, limCut: 0.06 };
 export const SETUP_INFO = [
   ['springF', 'Federhärte vorne', 0.5, 1.6, 0.05, v => Math.round(v * 100) + ' %', 'härter = mehr Untersteuern'],
   ['springR', 'Federhärte hinten', 0.5, 1.6, 0.05, v => Math.round(v * 100) + ' %', 'härter = Heck kommt leichter'],
@@ -12,7 +12,11 @@ export const SETUP_INFO = [
   ['press', 'Reifendruck', 1.6, 2.8, 0.05, v => v.toFixed(2) + ' bar', 'optimal ~2,1 bar, höher = direkter'],
   ['diff', 'Differenzialsperre', 0, 1, 0.05, v => Math.round(v * 100) + ' %', 'mehr Sperre = Driften leichter'],
   ['brakeBal', 'Bremsbalance vorne', 0.5, 0.75, 0.01, v => Math.round(v * 100) + ' %', 'weniger vorne = Heck dreht beim Bremsen ein'],
-  ['steer', 'Lenkeinschlag', 35, 70, 1, v => v + '°', 'mehr = größere Driftwinkel möglich']
+  ['steer', 'Lenkeinschlag', 35, 55, 1, v => v + '°', 'Grundeinschlag; das Lenkwinkel-Kit legt noch etwas drauf'],
+  ['final', 'Achsübersetzung', 2.8, 4.4, 0.02, v => v.toFixed(2), 'kürzer (höher) = mehr Zug, weniger Endgeschwindigkeit'],
+  ['spread', 'Gangspreizung', 0.8, 1.2, 0.01, v => Math.round(v * 100) + ' %', 'enger = Gänge näher zusammen, gut zum Driften'],
+  ['limiter', 'Begrenzer-Drehzahl', 6800, 8400, 50, v => v + ' U/min', 'höher = länger ausdrehen, aber weniger Drehmoment oben'],
+  ['limCut', 'Begrenzer-Härte', 0.03, 0.15, 0.01, v => Math.round(v * 1000) + ' ms', 'kurz = weicher Begrenzer, lang = hartes Abschalten mit Knallen']
 ];
 const camberGrip = d => { const a = Math.abs(d); return 1 + 0.035 * Math.min(a, 3) - 0.03 * Math.max(0, a - 3); };
 const A = 1.2, B = 1.4, L = A + B, g = 9.81, MU = 1.05, KB = 5, KR = 1.5;
@@ -24,9 +28,10 @@ export class Car {
   constructor() {
     this.P = { ...DEF }; this.setup = { ...SETUP_DEF };
     this.drive = 1; // Antriebsfaktor aus dem Getriebe (Gang × Drehmoment)
+    this.brakeF = 1; this.rollF = 1; // Bremsen- und Stabilisator-Teile
     this.m = 1250; this.I = 2300; this.carPow = 1; this.carGrip = 1; this.top = 62; this.steerAdd = 0; this.rearF = 1;
   }
-  setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; this.top = st.top || 62; this.steerAdd = st.steerAdd || 0; this.rearF = st.rear || 1; }
+  setStats(st) { this.m = 1250 * st.mass; this.I = 2300 * st.mass; this.carPow = st.pow; this.carGrip = st.grip; this.top = st.top || 62; this.steerAdd = st.steerAdd || 0; this.rearF = st.rear || 1; this.brakeF = st.brake || 1; this.rollF = st.roll || 1; }
   reset(track) {
     const a = track.T[0], b = track.T[3];
     this.s = { x: a[0], y: a[1], h: Math.atan2(b[1] - a[1], b[0] - a[0]), u: 0, v: 0, r: 0, st: 0, slide: 0, on: true, ax: 0, ay: 0,
@@ -73,7 +78,7 @@ export class Car {
     const hCG = 0.52 + S.height * 0.012, damp = Math.min(1, dt * 4 * S.damp); // Last wandert gedämpft, nicht schlagartig
     c.lt += (Math.max(-0.3, Math.min(0.3, c.ax * hCG / L / g)) - c.lt) * damp;
     const Nf = m * g * (B / L - c.lt), Nr = m * g * (A / L + c.lt);
-    c.lat += (m * Math.abs(c.ay) * hCG / 1.6 - c.lat) * damp; c.latS = Math.sign(c.ay);
+    c.lat += (m * Math.abs(c.ay) * hCG / 1.6 * this.rollF - c.lat) * damp; c.latS = Math.sign(c.ay);
     const shF = S.springF / (S.springF + S.springR);
     const lossF = 0.14 * Math.min(1, c.lat * shF / (Nf * 0.5)) ** 2, lossR = 0.14 * Math.min(1, c.lat * (1 - shF) / (Nr * 0.5)) ** 2; // Reifen-Lastempfindlichkeit, moderat
     const pr = 1 - 0.35 * (S.press - 2.1) ** 2, kTire = 10 * (0.85 + 0.15 * S.press / 2.1), lowF = 1 + Math.max(0, -S.height) * 0.006;
@@ -83,7 +88,7 @@ export class Car {
     let FxR = 0, FxF = 0;
     if (gas) FxR = K.gas * P.pow * this.carPow * 9000 * this.drive * Math.max(0.2, 1 - Math.max(0, c.u) / this.top);
     if (brake) {
-      if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * muF * Nf * 0.75 * (S.brakeBal / 0.62) * K.brake; FxR += -sg * mu * Nr * 0.55 * ((1 - S.brakeBal) / 0.38) * K.brake; }
+      if (spd > 1.5 && c.u > -0.5) { const sg = Math.sign(c.u) || 1; FxF = -sg * muF * Nf * 0.75 * this.brakeF * (S.brakeBal / 0.62) * K.brake; FxR += -sg * mu * Nr * 0.55 * ((1 - S.brakeBal) / 0.38) * K.brake; }
       else FxR = c.u > -14 ? -6500 * K.brake : 0; // Rückwärtsgang, max ~50 km/h
     }
     let muR = mu * (1 - lossR) * camberGrip(S.camberR) * pr * lowF * P.rear * this.rearF;

@@ -286,3 +286,19 @@ input[type=range]::-webkit-slider-thumb{clip-path:none;border-radius:50%;width:1
 .toast{position:absolute;left:50%;top:30%;transform:translate(-50%,8px);padding:8px 18px;border-radius:8px;background:rgba(10,11,14,.72);border:1px solid var(--edge);font:600 18px var(--font);letter-spacing:.06em;text-transform:uppercase;color:#fff;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:4}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .paused .toast{display:none}
+
+/* Teile-Shop */
+.pgroups{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.pgroups button{flex:1 1 30%;min-height:34px;border-radius:8px;border:1px solid var(--edge);background:rgba(255,255,255,.04);color:#c9ccd2;font:600 13px var(--font);text-transform:uppercase;letter-spacing:.05em;cursor:pointer}
+.pgroups button.on{background:var(--acc);border-color:var(--acc);color:#140800}
+.pcard{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid var(--edge);margin-bottom:6px}
+.pcard h5{margin:0;font:600 18px var(--font);text-transform:uppercase;color:#fff}
+.pcard p{margin:2px 0 8px;font:11px var(--mono);color:var(--dim)}.pcard p b{color:var(--acc2);font-weight:500}
+.tiers{display:flex;flex-wrap:wrap;gap:4px}
+.tier{flex:1 1 30%;min-height:44px;padding:4px 8px;border-radius:8px;border:1px solid var(--edge);background:rgba(255,255,255,.05);color:#fff;cursor:pointer;text-align:left}
+.tier span{display:block;font:600 14px var(--font);text-transform:uppercase}
+.tier small{font:11px var(--mono);color:#ffcf4a}
+.tier.own small{color:#7ee08f}
+.tier.on{border-color:var(--acc);background:rgba(255,106,19,.18)}.tier.on small{color:var(--acc2)}
+.tier.poor{opacity:.55}
+label.locked{opacity:.5}

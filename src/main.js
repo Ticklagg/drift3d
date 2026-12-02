@@ -14,7 +14,8 @@ import { outlines } from './gfx.js';
 import { Input, ACTIONS, PAD_NAMES, keyName } from './input.js';
 import { Sound } from './audio.js';
 import { createEditor } from './editor.js';
-import { PARTS, partCost, tunedStats, ratedHp, dynoCurve, curvePeaks, drawDyno } from './tuning.js';
+import { ratedHp, dynoCurve, curvePeaks, drawDyno } from './tuning.js';
+import { PARTS, GROUPS, computeStats, SETUP_NEEDS, NEED_NAMES } from './parts.js';
 import { createGarage, GARAGE_POS } from './garage.js';
 import { WIND } from './trees.js';
 import { Drivetrain } from './drivetrain.js';
@@ -84,7 +85,7 @@ const lapBest = store.get('laps', {});
 let coins = store.get('coins', 500);
 const owned = new Set([...store.get('owned', []), ...CARS.filter(c => !c.price).map(c => c.name)]);
 const drive = new Drivetrain();
-const upgrades = store.get('upgrades', {});
+const partsState = store.get('parts', {}); // { Auto: { inst: {teil: stufe}, own: {teil: [stufen]} } }
 let track, TG;
 const car = new Car();
 { const t = store.get('tuning', {}); if (t.assist != null) car.P.assist = t.assist; } // nur die Fahrhilfe ist frei einstellbar
@@ -138,8 +139,11 @@ function placeLights(M) {
 }
 CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { models[i].loading = false; showModel(screen === 'garage' ? view : cur); if (!ok) return; const M = models[i]; placeLights(M); applyPaint(M); garage.fitCar(M); retroTextures(M.root); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
-const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
-const statsOf = M => tunedStats(M.st, upOf(M));
+const pOf = M => partsState[M.name] || (partsState[M.name] = { inst: {}, own: {} });
+const statsOf = M => computeStats(M.st, pOf(M).inst);
+// Setup, das wirklich gilt: gesperrte Regler bleiben auf Werkswert (oder fester Teile-Wert)
+function effSetup(M) { const ts = statsOf(M), raw = { ...SETUP_DEF, ...(setups[M.name] || {}) }, out = { ...raw }; for (const k in SETUP_NEEDS) if (!ts.unlocks.has(SETUP_NEEDS[k])) out[k] = SETUP_DEF[k]; Object.assign(out, ts.fixed); return out; }
+function applyCarSetup() { const M = models[cur], ts = statsOf(M); car.setStats(ts); car.setup = effSetup(M); drive.configure(ts, car.setup); }
 
 // ---------- Spuren & Rauch ----------
 const MK = 40000, mkPos = new Float32Array(MK * 18); let mkI = 0, mkN = 0; // Platz für mehrere Minuten Reifenspuren
@@ -325,7 +329,7 @@ function leaveGarage() { stopDyno(); if (!owned.has(models[view].name)) view = c
 function showModel(i) { models.forEach((m, k) => m.root.visible = k === i && !m.loading); garage.fitCar(models[i]); syncPaintUI(); }
 function setCar(i) {
   cur = Math.max(0, Math.min(models.length - 1, i)); view = cur; const M = models[cur];
-  showModel(cur); car.setStats(statsOf(M)); car.setup = { ...SETUP_DEF, ...(setups[M.name] || {}) };
+  showModel(cur); applyCarSetup();
   store.set('car', M.name); renderCars(); updNow();
 }
 function syncPaintUI() {
@@ -361,25 +365,40 @@ function specsHTML(ts, prev) {
   return cell('Leistung', pk.hp + ' PS') + cell('Drehmoment', pk.nm + ' Nm') + cell('Gewicht', Math.round(1250 * ts.mass) + ' kg') +
     cell('Vmax ca.', kmh + ' km/h') + cell('Grip', Math.round(ts.grip * 100) + ' %') + cell('Lenkwinkel', '+' + ts.steerAdd + '°');
 }
+let partGroup = 'motor';
 function renderTune() {
-  const M = models[view], up = upOf(M), ts = statsOf(M);
+  const M = models[view], ps = pOf(M), ts = statsOf(M);
   $('tSpecs').innerHTML = specsHTML(ts);
   const el = $('plist'); el.innerHTML = '';
   if (!owned.has(M.name)) { el.innerHTML = '<p class="mnote">Kauf das Auto zuerst, dann kannst du es tunen.</p>'; return; }
-  for (const p of PARTS) {
-    const lvl = up[p.id] || 0, row = document.createElement('div'); row.className = 'part';
-    const c = lvl < p.max ? partCost(p, lvl) : 0;
-    row.innerHTML = `<h5>${p.name}</h5><p>${p.desc}</p><div class="pips">${Array.from({ length: p.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>`;
-    const b = document.createElement('button');
-    if (lvl >= p.max) { b.textContent = 'MAX'; b.disabled = true; }
-    else { b.textContent = 'Stufe ' + (lvl + 1) + ' · ' + fmtN(c); if (coins < c) b.classList.add('poor'); }
-    b.onclick = () => {
-      if (coins < c) { gMsg('Dir fehlen ' + fmtN(c - coins) + ' Münzen.'); sound.blip('fail'); return; }
-      addCoins(-c); up[p.id] = lvl + 1; store.set('upgrades', upgrades); sound.blip('bank');
-      gMsg(p.name + ' auf Stufe ' + (lvl + 1) + ' eingebaut. Teste es auf dem Dyno!');
-      if (view === cur) car.setStats(statsOf(M)); renderGarage();
-    };
-    row.appendChild(b); el.appendChild(row);
+  // Gruppen-Reiter
+  const bar = document.createElement('div'); bar.className = 'pgroups';
+  for (const [id, name] of GROUPS) { const b = document.createElement('button'); b.textContent = name; b.className = id === partGroup ? 'on' : ''; b.onclick = () => { partGroup = id; renderTune(); }; bar.appendChild(b); }
+  el.appendChild(bar);
+  for (const p of PARTS.filter(x => x.g === partGroup)) {
+    const inst = ps.inst[p.id] || 0, own = new Set([0, ...(ps.own[p.id] || [])]);
+    const card = document.createElement('div'); card.className = 'pcard';
+    const t = p.tiers[inst];
+    card.innerHTML = `<h5>${p.name}</h5><p>Eingebaut: <b>${t.name}</b>${t.desc ? ' · ' + t.desc : ''}</p>`;
+    const row = document.createElement('div'); row.className = 'tiers';
+    p.tiers.forEach((tier, i) => {
+      const b = document.createElement('button'); b.className = 'tier' + (i === inst ? ' on' : '') + (own.has(i) ? ' own' : '');
+      b.innerHTML = `<span>${tier.name}</span><small>${i === inst ? 'eingebaut' : own.has(i) ? 'einbauen' : fmtN(tier.price) + ' ¢'}</small>`;
+      if (!own.has(i) && coins < tier.price) b.classList.add('poor');
+      b.title = tier.desc || '';
+      b.onclick = () => {
+        if (i === inst) return;
+        if (!own.has(i)) {
+          if (coins < tier.price) { gMsg('Dir fehlen ' + fmtN(tier.price - coins) + ' Münzen.'); sound.blip('fail'); return; }
+          addCoins(-tier.price); (ps.own[p.id] || (ps.own[p.id] = [])).push(i); sound.blip('bank');
+        } else sound.blip('ui');
+        ps.inst[p.id] = i; store.set('parts', partsState);
+        gMsg(p.name + ': ' + tier.name + ' eingebaut.' + (tier.e.unlock ? ' Neue Einstellungen im Setup!' : ''));
+        if (view === cur) applyCarSetup(); updNow(); renderTune();
+      };
+      row.appendChild(b);
+    });
+    card.appendChild(row); el.appendChild(card);
   }
 }
 // ---------- Fahrwerks-Setup ----------
@@ -387,14 +406,16 @@ const setups = store.get('setup', {});
 function renderSetup() {
   const M = models[view], el = $('setupList'), cfg = { ...SETUP_DEF, ...(setups[M.name] || {}) }; el.innerHTML = '';
   for (const [key, label, min, max, step, fmt, hint] of SETUP_INFO) {
-    const l = document.createElement('label'); l.innerHTML = `${label} <span>${fmt(cfg[key])}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${cfg[key]}"><small class="hint">${hint}</small>`;
+    const need = SETUP_NEEDS[key], locked = need && !statsOf(M).unlocks.has(need);
+    const l = document.createElement('label'); if (locked) l.className = 'locked';
+    l.innerHTML = `${label} <span>${locked ? 'gesperrt' : fmt(cfg[key])}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${cfg[key]}" ${locked ? 'disabled' : ''}><small class="hint">${locked ? 'Braucht: ' + NEED_NAMES[need] + ' (Garage → Teile)' : hint}</small>`;
     const inp = l.querySelector('input'), out = l.querySelector('span');
-    inp.oninput = () => { const v = +inp.value; out.textContent = fmt(v); (setups[M.name] || (setups[M.name] = {}))[key] = v; store.set('setup', setups); if (view === cur) car.setup[key] = v; };
+    inp.oninput = () => { const v = +inp.value; out.textContent = fmt(v); (setups[M.name] || (setups[M.name] = {}))[key] = v; store.set('setup', setups); if (view === cur) applyCarSetup(); };
     el.appendChild(l);
   }
   requestAnimationFrame(paintRanges);
 }
-$('setupReset').onclick = () => { const M = models[view]; delete setups[M.name]; store.set('setup', setups); if (view === cur) car.setup = { ...SETUP_DEF }; renderSetup(); };
+$('setupReset').onclick = () => { const M = models[view]; delete setups[M.name]; store.set('setup', setups); if (view === cur) applyCarSetup(); renderSetup(); };
 function renderGarage() {
   $('gCoins').textContent = fmtN(coins);
   if (gTab === 'cars') renderCars(); else if (gTab === 'tune') renderTune(); else if (gTab === 'paint') syncPaintUI(); else if (gTab === 'dyno') renderDyno(); else if (gTab === 'setup') renderSetup();

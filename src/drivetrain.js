@@ -15,12 +15,19 @@ function torqueCurve(rpm) {
 
 export class Drivetrain {
   constructor(box = M4_GEARBOX) { this.box = box; this.idle = 850; this.red = 7600; this.manual = false; this.reset(); }
+  // Werte aus Teilen und Setup übernehmen
+  configure(ts, setup) {
+    const base = M4_GEARBOX.ratios, r3 = base[2], sp = ts.unlocks.has('gearbox') ? setup.spread : 1;
+    this.box = { ...M4_GEARBOX, ratios: base.map(r => r3 * Math.pow(r / r3, sp)), final: ts.unlocks.has('gearbox') ? setup.final : M4_GEARBOX.final };
+    this.red = ts.unlocks.has('ecuFree') ? setup.limiter : ts.redline; this.cutLen = ts.unlocks.has('ecuFree') ? setup.limCut : 0.06;
+    this.shiftTime = ts.shift; this.kickMult = ts.kick; this.revRate = ts.rev;
+  }
   reset() { this.gear = 1; this.rpm = this.idle; this.shiftT = 0; this.events = []; this.rev = false; this.limT = 0; this.cut = 0; this.kickT = 0; this.clutchWas = false; this.factor = 1; this.overrideT = 0; }
   rpmAt(v, g) { const r = g < 0 ? this.box.reverse : this.box.ratios[g - 1]; return Math.abs(v) / this.box.wheelR * r * this.box.final * 60 / TAU; }
   // manuelles Schalten (von außen aufgerufen)
   shift(d) {
     if (this.rev) return; const n = this.box.ratios.length, g = Math.max(1, Math.min(n, this.gear + d));
-    if (g !== this.gear) { this.gear = g; this.shiftT = 0.15; this.events.push(d > 0 ? 'up' : 'down'); }
+    if (g !== this.gear) { this.gear = g; this.shiftT = Math.min(0.15, this.shiftTime || 0.15); this.events.push(d > 0 ? 'up' : 'down'); }
 
   }
   update(dt, car, K) {
@@ -42,10 +49,10 @@ export class Drivetrain {
       const drifting = c.drift && Math.abs(Math.atan2(c.v, Math.max(c.u, 0.1))) > 0.2;
       if (drifting) {
         // im Drift: Gang halten; nur hoch, wenn man lange im Begrenzer hängt; runter, wenn die Drehzahl wegbricht
-        if (this.gear < n && this.limT > 0.6) { this.gear++; this.shiftT = 0.25; this.events.push('up'); this.limT = 0; }
+        if (this.gear < n && this.limT > 0.6) { this.gear++; this.shiftT = (this.shiftTime || 0.18) + 0.07; this.events.push('up'); this.limT = 0; }
         else if (this.gear > 1 && this.rpmAt(wv, this.gear) < 3000 && this.rpmAt(wv, this.gear - 1) < this.red - 800) { this.gear--; this.shiftT = 0.25; this.events.push('down'); }
       } else {
-        if (this.gear < n && atLimit && gas > 0.3) { this.gear++; this.shiftT = 0.18; this.events.push('up'); }
+        if (this.gear < n && atLimit && gas > 0.3) { this.gear++; this.shiftT = this.shiftTime || 0.18; this.events.push('up'); }
         else if (this.gear > 1 && this.rpmAt(wv, this.gear) < (gas > 0.3 ? 3800 : 2600) && this.rpmAt(wv, this.gear - 1) < this.red - 1200) { this.gear--; this.shiftT = 0.22; this.events.push('down'); }
       }
     }
@@ -58,16 +65,17 @@ export class Drivetrain {
     if (this.clutchWas && !K.clutch && this.rpm > 4500 && !this.rev) { this.kickT = 0.35; c.kick = Math.max(c.kick, 0.35); this.events.push('kick'); }
     this.clutchWas = !!K.clutch;
     this.kickT = Math.max(0, this.kickT - dt);
-    const up = target > this.rpm, rate = up ? (gas ? 9500 : 6000) : (gas ? 6000 : 3800);
+    const up = target > this.rpm, rate = (up ? (gas ? 9500 : 6000) : (gas ? 6000 : 3800)) * (this.revRate || 1); // leichtes Schwungrad = dreht schneller
     this.rpm += Math.max(-rate * dt, Math.min(rate * dt, target - this.rpm));
     // Begrenzer: Zündung kurz unterbrechen
     this.cut = Math.max(0, this.cut - dt);
-    if (this.rpm >= this.red) { this.rpm = this.red - 260; this.cut = 0.06; if (gas) this.events.push('limit'); }
+    if (this.rpm >= this.red) { this.rpm = this.red - 260; this.cut = this.cutLen || 0.06; if (gas) this.events.push('limit'); }
     // Antriebsfaktor für die Physik: Drehmoment × Übersetzung (3. Gang = 1)
     const ratio = this.rev ? this.box.reverse : this.box.ratios[this.gear - 1];
     let f = torqueCurve(this.rpm) * Math.sqrt(ratio / this.box.ratios[2]);
     if (freeRev || this.cut > 0 || this.shiftT > 0.1) f = 0;
-    if (this.kickT > 0) f *= 1.8;
+    if (this.kickT > 0) f *= 1.8 * (this.kickMult || 1);
+    if (this.rpm > 7600) f *= 1 - (this.rpm - 7600) / 3000; // über Serien-Drehzahl fällt das Drehmoment ab
     this.factor = f;
     return this.rpm;
   }
