@@ -41,7 +41,7 @@ const world = createWorld(scene);
 // Nachbearbeitung: Bloom (Glühen heller Lichter) + leichte Entsättigung + Tonwerte
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.4, 2.4);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.35, 0.18, 2.6) // nur kleiner Lichthof um die Lampen;
 composer.addPass(bloom);
 const gradePass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, sat: { value: 0.8 } },
@@ -85,7 +85,7 @@ const L2 = CARS[0].len / 2;
 const headGlow = [-0.66, 0.66].map(z => glowSprite(0xfff2d0, L2 + 0.02, 0.68, z, 0.9));
 const tailGlow = [-0.7, 0.7].map(z => glowSprite(0xff2a1a, -L2 - 0.02, 0.82, z, 0.75));
 const revGlow = [-0.45, 0.45].map(z => glowSprite(0xffffff, -L2 - 0.02, 0.55, z, 0.4));
-const brakeL = new THREE.PointLight(0xff2010, 0, 9, 2); brakeL.position.set(-L2 - 0.6, 0.7, 0); carGroup.add(brakeL);
+const brakeL = new THREE.PointLight(0xff2010, 0, 3.5, 2); brakeL.position.set(-L2 - 1.2, 0.25, 0); // leuchtet nur den Boden hinter dem Auto an carGroup.add(brakeL);
 const flames = [0, 1, 2, 3].map(i => { const sp = glowSprite(i % 2 ? 0xff7a1a : 0x6fa8ff, -L2 - 0.15, 0.36, i < 2 ? -0.24 : 0.24, 0.5); sp.userData.t = 0; return sp; });
 function flame(big) { for (const f of flames) if (Math.random() < 0.8) { f.userData.t = 0.06 + Math.random() * (big ? 0.12 : 0.07); f.scale.setScalar((big ? 0.8 : 0.5) + Math.random() * 0.4); } }
 sound.onPop = () => { if (!paused) flame(false); };
@@ -114,7 +114,7 @@ function placeLights(M) {
   if (Lt.tailR) { put(revGlow[0], Lt.tailR, -0.05); revGlow[0].position.z += Lt.tailR.size.z * 0.3; revGlow[0].position.y -= Lt.tailR.size.y * 0.25; }
   if (Lt.tailL) { put(revGlow[1], Lt.tailL, -0.05); revGlow[1].position.z -= Lt.tailL.size.z * 0.3; revGlow[1].position.y -= Lt.tailL.size.y * 0.25; }
   if (Lt.headL && Lt.headR) { const fx = Math.max(Lt.headL.center.x, Lt.headR.center.x); headL.position.set(fx + 0.1, (Lt.headL.center.y + Lt.headR.center.y) / 2, 0); }
-  if (Lt.tailL) brakeL.position.set(Lt.tailL.center.x - 0.5, Lt.tailL.center.y, 0);
+  if (Lt.tailL) brakeL.position.set(Lt.tailL.center.x - 1.2, 0.25, 0);
 }
 CARS.forEach((sp, i) => loadCarModel(models[i], sp).then(ok => { models[i].loading = false; showModel(screen === 'garage' ? view : cur); if (!ok) return; const M = models[i]; placeLights(M); applyPaint(M); garage.fitCar(M); retroTextures(M.root); outlines.forEach(o => o.visible = settings.outlines); if (screen === 'garage') renderGarage(); }));
 let cur = 0, view = 0; // cur = gefahrenes Auto, view = in der Garage angesehenes Auto
@@ -553,15 +553,15 @@ function syncCar(dt, inGarage) {
   const lit = lightsOn || world.lampAmt > 0.3, brk = (input.K.brake > 0.05 && c.u > -0.5) || !!input.K.hb; // Handbremse schaltet das Bremslicht mit ein
   const rev = c.u < -0.5;
   headGlow.forEach(g => g.material.opacity = lit ? 0.95 : 0);
-  tailGlow.forEach(g => { g.material.opacity = brk ? 1 : lit ? 0.4 : 0; g.scale.setScalar(brk ? 0.95 : 0.65); });
+  tailGlow.forEach(g => { g.material.opacity = brk ? 0.8 : lit ? 0.35 : 0; g.scale.setScalar(brk ? 0.6 : 0.45); });
   revGlow.forEach(g => g.material.opacity = rev ? 0.85 : 0);
   // Leuchttexturen der Lichter (einzeln pro Seite)
   if (M.mats) {
-    const mt = M.mats, hi = lit ? 7 : 0.08, ti = brk ? 9 : lit ? 2.5 : 0.05; // hell genug, damit sie im Bloom glühen
+    const mt = M.mats, hi = lit ? 4 : 0.08, ti = brk ? 4.5 : lit ? 1.6 : 0.05; // hell genug, damit sie im Bloom glühen
     mt.headL.emissiveIntensity = mt.headR.emissiveIntensity = hi;
     mt.tailL.emissiveIntensity = mt.tailR.emissiveIntensity = ti;
   }
-  brakeL.intensity = brk ? 6 : 0;
+  brakeL.intensity = brk ? 1.5 : 0;
   headL.intensity = lit ? 900 : 0;
   for (const f of flames) { f.userData.t -= dt; f.material.opacity = f.userData.t > 0 ? 1 : 0; }
 }
