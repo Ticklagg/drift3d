@@ -30,47 +30,58 @@ function smoothTex(w, h, draw) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.smooth = true; return t;
 }
 
-// Scheinwerfer wie beim M4 (F82): klares Glas, Chrom-Reflektor, zwei weiße LED-Ringe, LED-Leiste oben
-export const headTexHD = glow => smoothTex(256, 128, (x, W, H) => {
+// Gemeinsamer Helfer: abgerundetes Rechteck
+function rrect(x, cx, cy, w, h, r) { x.beginPath(); x.moveTo(cx - w / 2 + r, cy - h / 2); x.lineTo(cx + w / 2 - r, cy - h / 2); x.quadraticCurveTo(cx + w / 2, cy - h / 2, cx + w / 2, cy - h / 2 + r); x.lineTo(cx + w / 2, cy + h / 2 - r); x.quadraticCurveTo(cx + w / 2, cy + h / 2, cx + w / 2 - r, cy + h / 2); x.lineTo(cx - w / 2 + r, cy + h / 2); x.quadraticCurveTo(cx - w / 2, cy + h / 2, cx - w / 2, cy + h / 2 - r); x.lineTo(cx - w / 2, cy - h / 2 + r); x.quadraticCurveTo(cx - w / 2, cy - h / 2, cx - w / 2 + r, cy - h / 2); x.closePath(); }
+
+// Scheinwerfer nach Foto (M4 F82, "Angry Eyes"): dunkles Gehäuse, zwei abgerundet-eckige LED-Ringe,
+// durchgehende LED-Leiste oben, LED-Linsen in den Ringen, Lamellen außen, Blinkermodul innen.
+// Links in der Textur = innen (zur Fahrzeugmitte), rechts = außen.
+export const headTexHD = glow => smoothTex(512, 256, (x, W, H) => {
+  const warm = '#fff1d6';
   if (glow) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); }
   else {
-    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#e9eef3'); g.addColorStop(0.45, '#b9c3cd'); g.addColorStop(1, '#7d8893'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.fillStyle = 'rgba(30,34,40,0.55)'; x.fillRect(0, H - 22, W, 22); // dunkle Blende unten
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a2e34'); g.addColorStop(0.5, '#15171b'); g.addColorStop(1, '#0d0e10'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // Chromleiste unten + Glanz auf dem Glas
+    x.fillStyle = '#9aa3ad'; x.fillRect(0, H - 22, W, 3);
+    const sh = x.createLinearGradient(0, 0, 0, 60); sh.addColorStop(0, 'rgba(255,255,255,0.18)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, W, 60);
+    // Lamellen außen
+    for (let k = 0; k < 6; k++) { x.fillStyle = k % 2 ? '#3a3f46' : '#5b626b'; x.fillRect(430 + k * 12, 70, 8, 120); }
+    // Blinkermodul innen mit waagerechten Streben
+    x.fillStyle = '#20242a'; x.fillRect(14, 96, 70, 70);
+    for (let k = 0; k < 4; k++) { x.fillStyle = '#7d858f'; x.fillRect(20, 104 + k * 16, 58, 4); }
   }
-  for (const cx of [74, 182]) {
-    if (!glow) { const rg = x.createRadialGradient(cx - 6, 54, 2, cx, 60, 40); rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.35, '#dfe6ee'); rg.addColorStop(0.8, '#8e99a5'); rg.addColorStop(1, '#5d6772'); x.fillStyle = rg; x.beginPath(); x.arc(cx, 60, 38, 0, 7); x.fill(); }
-    // LED-Ring (leicht sechseckig wie beim F82)
-    x.lineWidth = glow ? 9 : 6; x.strokeStyle = glow ? '#ffffff' : '#f4f8fc'; x.beginPath();
-    for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6, r = 30; k ? x.lineTo(cx + Math.cos(a) * r, 60 + Math.sin(a) * r * 0.92) : x.moveTo(cx + Math.cos(a) * r, 60 + Math.sin(a) * r * 0.92); }
-    x.closePath(); x.stroke();
-    x.fillStyle = glow ? '#3a3a3a' : '#fbfdff'; x.beginPath(); x.arc(cx, 60, 13, 0, 7); x.fill(); // Projektorlinse (leuchtet nur schwach)
-    if (!glow) { x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(cx - 5, 55, 4, 0, 7); x.fill(); }
+  // zwei LED-Ringe
+  for (const cx of [190, 330]) {
+    if (!glow) { // Innenleben: Reflektor + zwei waagerechte LED-Linsen
+      x.fillStyle = '#1c1f24'; rrect(x, cx, 130, 112, 132, 40); x.fill();
+      for (const yy of [110, 138]) { const lg = x.createLinearGradient(0, yy, 0, yy + 14); lg.addColorStop(0, '#d8dde3'); lg.addColorStop(1, '#5f666f'); x.fillStyle = lg; x.fillRect(cx - 38, yy, 76, 12); }
+    } else { x.fillStyle = '#3b3a36'; for (const yy of [110, 138]) x.fillRect(cx - 38, yy, 76, 12); } // Abblendlicht schwach
+    x.lineWidth = glow ? 15 : 10; x.strokeStyle = glow ? warm : '#e8ebef'; rrect(x, cx, 130, 112, 132, 40); x.stroke();
   }
-  // LED-Augenbraue oben
-  x.lineCap = 'round'; x.lineWidth = glow ? 8 : 5; x.strokeStyle = glow ? '#ffffff' : '#ffffff'; x.beginPath(); x.moveTo(26, 16); x.quadraticCurveTo(128, 4, 232, 20); x.stroke();
+  // LED-Leiste oben: läuft über beide Ringe und flacht sie oben ab
+  x.lineCap = 'round'; x.lineWidth = glow ? 14 : 9; x.strokeStyle = glow ? warm : '#eef1f4';
+  x.beginPath(); x.moveTo(126, 66); x.quadraticCurveTo(260, 52, 420, 58); x.stroke();
 });
 
-// Rücklicht wie beim GTS: rauchrotes Glas, drei OLED-Paneele in L-Form aus einzelnen Segmenten, oranger Blinker
-export const tailTexHD = glow => smoothTex(256, 128, (x, W, H) => {
+// Rücklicht nach Foto (M4 GTS): tiefes Rauchrot, oben klarer roter Streifen, glänzend; OLED-Segmente in L-Form.
+// Links in der Textur = innen, rechts = außen.
+export const tailTexHD = glow => smoothTex(512, 256, (x, W, H) => {
   if (glow) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); }
   else {
-    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5a1210'); g.addColorStop(0.5, '#3a0907'); g.addColorStop(1, '#1e0404'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.fillStyle = 'rgba(20,0,0,0.45)'; x.fillRect(0, 0, W, 10); // dunkle Kante oben
-    x.strokeStyle = 'rgba(255,120,110,0.25)'; x.lineWidth = 2; for (let y = 14; y < H; y += 9) { x.beginPath(); x.moveTo(0, y); x.lineTo(W, y + 4); x.stroke(); } // Prismenstruktur
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#c2392e'); g.addColorStop(0.28, '#9e2219'); g.addColorStop(0.32, '#5c0d0a'); g.addColorStop(1, '#260505'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // innere Struktur (schwach sichtbar)
+    x.strokeStyle = 'rgba(255,90,80,0.18)'; x.lineWidth = 2; for (let yy = 90; yy < H; yy += 12) { x.beginPath(); x.moveTo(0, yy); x.lineTo(W, yy - 18); x.stroke(); }
+    // Glanzkante oben
+    const sh = x.createLinearGradient(0, 0, 0, 40); sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, W, 40);
   }
-  // OLED-Paneele: jedes aus Segmenten, außen heller
+  // drei OLED-Paneele in L-Form, je aus feinen Segmenten (außen senkrecht, unten waagerecht nach innen)
   for (let k = 0; k < 3; k++) {
-    const ox = 22 + k * 66;
-    for (let seg = 0; seg < 7; seg++) { // senkrechter Schenkel
-      const bright = glow ? 255 : 150, gg = glow ? 40 + seg * 6 : 30;
-      x.fillStyle = 'rgb(' + bright + ',' + gg + ',' + (glow ? 30 : 24) + ')'; x.fillRect(ox, 22 + seg * 10, 10, 8);
-    }
-    for (let seg = 0; seg < 4; seg++) { x.fillStyle = glow ? 'rgb(255,' + (60 + seg * 10) + ',40)' : 'rgb(160,32,26)'; x.fillRect(ox + 12 + seg * 11, 84, 9, 10); } // waagerechter Schenkel
+    const ox = 470 - k * 120, top = 70 + k * 6, bot = 210;
+    for (let yy = top; yy < bot; yy += 9) { x.fillStyle = glow ? '#ff2a1c' : '#a8221a'; x.fillRect(ox - 14, yy, 14, 6); }
+    for (let xx = ox - 26; xx > ox - 110; xx -= 9) { x.fillStyle = glow ? '#ff3a24' : '#9a1e16'; x.fillRect(xx, bot - 14, 6, 14); }
   }
-  // Blinker (orange) und Rückfahrlicht-Fenster
-  x.fillStyle = glow ? '#000' : '#b0661c'; x.fillRect(226, 26, 16, 52);
-  x.fillStyle = glow ? '#000' : '#9aa0a8'; x.fillRect(226, 84, 16, 14);
-  if (!glow) { const sh = x.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.12)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, W, 30); }
+  // Blinker (Euro, orange) innen, dezent
+  x.fillStyle = glow ? '#000' : 'rgba(210,120,40,0.55)'; x.fillRect(16, 110, 40, 70);
 });
 
 const discTex = () => smoothTex(128, 128, (x) => {

@@ -120,7 +120,7 @@ export async function loadCarModel(M, sp) {
   // Platzhalter ersetzen
   const vis = M.root.visible; M.root.clear(); M.root.add(holder); M.root.visible = vis;
   M.body = bodyG; M.wheels = wheels; M.wing = null; M.isModel = true;
-  if (mats) { paint = mats.paint; M.mats = mats; M.lights = lightAnchors(holder); addWheelHardware(wheels, await loadWheelModel()); addInterior(bodyG); }
+  if (mats) { paint = mats.paint; M.mats = mats; M.lights = lightAnchors(holder); addWheelHardware(wheels, await loadWheelModel()); }
   M.bodyMat = paint; if (paint && paint.color) M.defCol = '#' + paint.color.getHexString();
   return true;
 }

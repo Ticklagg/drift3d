@@ -40,7 +40,23 @@ const world = createWorld(scene);
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.6; }
 // Nachbearbeitung: Bloom (Glühen heller Lichter) + leichte Entsättigung + Tonwerte
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+// Szene zuerst in ein eigenes Ziel mit Tiefe rendern, daraus Konturlinien berechnen
+const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+sceneRT.depthTexture = new THREE.DepthTexture(4, 4); sceneRT.depthTexture.type = THREE.UnsignedIntType;
+const edgePass = new ShaderPass({
+  uniforms: { tColor: { value: sceneRT.texture }, tDepth: { value: sceneRT.depthTexture }, res: { value: new THREE.Vector2(4, 4) }, near: { value: camera.near }, far: { value: camera.far }, strength: { value: 1 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader: `uniform sampler2D tColor,tDepth;uniform vec2 res;uniform float near,far,strength;varying vec2 vUv;
+  // 1/Tiefe ist auf Ebenen linear im Bild: der Laplace-Wert ist dort 0, an Kanten und Silhouetten groß
+  float iz(vec2 uv){float d=texture2D(tDepth,uv).x;float z=d*2.0-1.0;float lin=2.0*near*far/(far+near-z*(far-near));return 1.0/lin;}
+  void main(){vec4 col=texture2D(tColor,vUv);vec2 px=1.0/res;
+    float c=iz(vUv);float l=iz(vUv-vec2(px.x,0.0)),r=iz(vUv+vec2(px.x,0.0)),u=iz(vUv+vec2(0.0,px.y)),d=iz(vUv-vec2(0.0,px.y));
+    float lap=abs(l+r+u+d-4.0*c)/max(c,1e-6);
+    float e=smoothstep(0.035,0.12,lap)*strength;
+    gl_FragColor=vec4(mix(col.rgb,vec3(0.025,0.025,0.03),e*0.9),col.a);}`
+});
+edgePass.uniforms.tColor.value = sceneRT.texture; edgePass.uniforms.tDepth.value = sceneRT.depthTexture; // ShaderPass klont Uniforms, daher echte Ziele neu setzen
+composer.addPass(edgePass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.35, 0.18, 2.6) // nur kleiner Lichthof um die Lampen;
 composer.addPass(bloom);
 const gradePass = new ShaderPass({
@@ -96,9 +112,9 @@ const paint = store.get('paint', {});
 const LIPS = [['orange', 'Orange'], ['paint', 'Lackfarbe'], ['carbon', 'Carbon']];
 function applyLip(M) {
   if (!M.mats) return; const mode = (paint[M.name] && paint[M.name].lip) || 'orange', lip = M.mats.lip;
-  if (mode === 'paint') { lip.color.copy(M.bodyMat.color); lip.map = M.mats.paint.map; }
+  if (mode === 'paint') { lip.color.copy(M.bodyMat.color); lip.map = null; }
   else if (mode === 'carbon') { lip.color.set(0xffffff); lip.map = M.mats.carbon.map; }
-  else { lip.color.set(0xff6a13); lip.map = M.mats.paint.map; }
+  else { lip.color.set(0xff6a13); lip.map = null; }
   lip.needsUpdate = true;
 }
 const applyPaint = M => { if (!paint[M.name]) return; if (M.bodyMat) M.bodyMat.color.set(paint[M.name].col); if (M.wing) M.wing.visible = paint[M.name].wing !== false; applyLip(M); };
@@ -122,7 +138,7 @@ const upOf = M => upgrades[M.name] || (upgrades[M.name] = {});
 const statsOf = M => tunedStats(M.st, upOf(M));
 
 // ---------- Spuren & Rauch ----------
-const MK = 3000, mkPos = new Float32Array(MK * 18); let mkI = 0, mkN = 0;
+const MK = 40000, mkPos = new Float32Array(MK * 18); let mkI = 0, mkN = 0; // Platz für mehrere Minuten Reifenspuren
 const mkGeo = new THREE.BufferGeometry(); mkGeo.setAttribute('position', new THREE.BufferAttribute(mkPos, 3)); mkGeo.setDrawRange(0, 0);
 const mkMesh = new THREE.Mesh(mkGeo, new THREE.MeshBasicMaterial({ color: 0x101114, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }));
 mkMesh.frustumCulled = false; scene.add(mkMesh);
@@ -433,7 +449,7 @@ function applyGfx() {
   renderer.setPixelRatio(settings.gfxHi ? Math.min(2, devicePixelRatio || 1) : Math.min(1, devicePixelRatio || 1));
   world.sun.castShadow = settings.gfxHi; resize(); $('mGfx').textContent = 'Grafik: ' + (settings.gfxHi ? 'Hoch' : 'Leicht');
 }
-function applyOutlines() { outlines.forEach(o => o.visible = settings.outlines); $('mOut').textContent = 'Konturen: ' + (settings.outlines ? 'an' : 'aus'); }
+function applyOutlines() { outlines.forEach(o => o.visible = settings.outlines); edgePass.uniforms.strength.value = settings.outlines ? 1 : 0; $('mOut').textContent = 'Konturen: ' + (settings.outlines ? 'an' : 'aus'); }
 function applyCam() { $('mCam').textContent = 'Kamera: ' + CAMS[settings.cam][0]; }
 const TODS = [[0, 'Tag'], [0.5, 'Abend'], [1, 'Nacht']];
 function applyTod() { $('mTod').textContent = 'Tageszeit: ' + (TODS.find(t => t[0] === settings.tod) || TODS[0])[1]; }
@@ -519,7 +535,7 @@ function hud(dt) {
 }
 
 // ---------- Spielschleife ----------
-function resize() { const w = game.clientWidth, h = game.clientHeight; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = game.clientWidth, h = game.clientHeight, pr = renderer.getPixelRatio(); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); sceneRT.setSize(w * pr, h * pr); edgePass.uniforms.res.value.set(w * pr, h * pr); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(game);
 let wAng = 0;
 function syncCar(dt, inGarage) {
@@ -542,8 +558,10 @@ function syncCar(dt, inGarage) {
     susp.vr += ((tr - susp.r) * k - susp.vr * dmp) * h; susp.r += susp.vr * h;
     susp.vy += ((0 - susp.y) * 220 - susp.vy * 16) * h; susp.y += susp.vy * h;
     const spd = car.speed, off = c.off || 0;
-    if (spd > 3 && off > track.TW / 2 - 0.8 && off < track.TW / 2 + 1.6 && Math.random() < 0.5) { susp.vy += (Math.random() - 0.3) * 0.9; susp.vr += (Math.random() - 0.5) * 0.6; }
-    else if (spd > 3 && !c.on && Math.random() < 0.3) { susp.vy += (Math.random() - 0.5) * 0.5; susp.vp += (Math.random() - 0.5) * 0.3; }
+    // Curbs: gleichmäßiges feines Rütteln passend zur Geschwindigkeit (Blöcke alle ~0,6 m), Gras: leichtes Holpern
+    susp.rp = (susp.rp || 0) + spd * h / 0.6 * Math.PI * 2;
+    if (spd > 3 && off > track.TW / 2 - 0.6 && off < track.TW / 2 + 1.6) susp.y += Math.sin(susp.rp) * 0.004;
+    else if (spd > 3 && !c.on) susp.y += Math.sin(susp.rp * 0.37) * 0.003;
     if (c.wall) { susp.vr += (Math.random() - 0.5) * 2; susp.vy += 0.6; }
   }
   M.body.rotation.x = susp.r; M.body.rotation.z = susp.p; M.body.position.y = susp.y + car.setup.height * 0.01;
@@ -609,6 +627,7 @@ function loop(t) {
         const id = track.def.id; let bonus = 100;
         if (!lapBest[id] || score.lastLap < lapBest[id]) { lapBest[id] = score.lastLap; store.set('laps', lapBest); score.flash = 'Neue Bestzeit ' + fmtT(score.lastLap); bonus += 250; } else score.flash = 'Runde ' + fmtT(score.lastLap);
         addCoins(bonus); score.flashSub = '+' + bonus + ' Münzen'; score.flashT = 2;
+        if (score.lap % 3 === 0) { mkN = 0; mkI = 0; mkGeo.setDrawRange(0, 0); lastRW = null; } // Reifenspuren jede 3. Runde löschen
       }
     }
   }
@@ -626,6 +645,7 @@ function loop(t) {
   else if (paused) menuCam(dt, car.s.x, car.s.y, false);
   else updateCam(dt);
   if (!paused) { hud(dt); drawMinimap(); }
+  renderer.setRenderTarget(sceneRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
   composer.render();
 }
 
