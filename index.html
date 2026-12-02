@@ -14,16 +14,22 @@
 <div id="game" tabindex="0">
   <!-- HUD -->
   <div class="hud" id="hud">
-    <div class="pills">
-      <div class="pill y">Punkte<b id="hPts">0</b></div>
-      <div class="pill">Bestwert<b id="hBest">0</b></div>
-      <div class="pill">Runde<b id="hLap">0:00.0</b></div>
-      <div class="pill">Beste Runde<b id="hBestLap">–</b></div>
-      <div class="pill c">Münzen<b id="hCoins">0</b></div>
+    <!-- Rundenzeiten oben links -->
+    <div class="hcl">
+      <div class="hrow"><span>Runde</span><b id="hLap">0:00.0</b></div>
+      <div class="hrow"><span>Beste</span><b id="hBestLap">–</b></div>
+      <div class="hrow coin"><span>Münzen</span><b id="hCoins">0</b></div>
     </div>
+    <!-- Punkte oben mittig -->
+    <div class="hscore"><small>Punkte</small><b id="hPts">0</b><span>Bestwert <i id="hBest">0</i></span></div>
     <canvas id="minimap" width="160" height="160"></canvas>
-    <button class="gbtn" id="gOpen" aria-label="Pause">II</button>
-    <div class="speedo"><div class="tach"><i id="hRpm"></i></div><small id="hRpmN">850</small><b id="hSpd">0</b><span>km/h</span><i id="hGear">1</i><em id="hAng">0°</em></div>
+    <button class="gbtn" id="gOpen" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+    <!-- Rundinstrument: Drehzahl als Bogen, Geschwindigkeit digital in der Mitte -->
+    <div class="gauge">
+      <canvas id="tacho" width="520" height="520"></canvas>
+      <div class="gin"><i id="hGear">1</i><b id="hSpd">0</b><span>km/h</span><em id="hAng">0°</em></div>
+      <div hidden><i id="hRpm"></i><small id="hRpmN">850</small></div>
+    </div>
   </div>
   <div class="vig" id="vig"></div>
   <div class="combo" id="combo"><span id="cVal">0</span><small id="cMul"></small></div>
@@ -41,23 +47,21 @@
       <span class="tinfo" id="mNow"></span>
       <span class="coins" id="mCoins">0</span>
     </div>
+    <!-- Startseite: Auto als Schaufenster, Kacheln unten -->
+    <div class="showcase" id="showcase">
+      <div class="carname"><small>Dein Auto</small><b id="scName">M4 GTS</b><span id="scSpec">500 PS · 7-Gang-DKG · Heckantrieb</span></div>
+      <nav class="dock" id="dock">
+        <button class="tile go" data-go="drive" id="bDrive"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="24" r="4" fill="currentColor"/><path d="M7 24h13M28 24h13M24 28v13" stroke="currentColor" stroke-width="3"/></svg><span class="t">Fahren</span><span class="s">Freies Training</span></button>
+        <button class="tile" id="bRestart" hidden><svg viewBox="0 0 48 48"><path d="M38 24a14 14 0 1 1-4-10" fill="none" stroke="currentColor" stroke-width="3"/><path d="M36 6v9h-9" fill="none" stroke="currentColor" stroke-width="3"/></svg><span class="t">Neustart</span><span class="s">An die Startlinie</span></button>
+        <button class="tile" data-go="garage"><svg viewBox="0 0 48 48"><path d="M6 20 24 8l18 12v20H6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M13 40V26h22v14M13 31h22M13 36h22" stroke="currentColor" stroke-width="2.5" fill="none"/></svg><span class="t">Garage</span><span class="s">Teile · Setup · Lack · Dyno</span></button>
+        <button class="tile" data-go="tracks"><svg viewBox="0 0 48 48"><path d="M10 36c-6-6 0-14 8-12s10-8 18-8 8 10 2 14-14 0-16 6-8 6-12 0z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="36" cy="16" r="3" fill="currentColor"/></svg><span class="t">Strecken</span><span class="s">Kurs wählen</span></button>
+        <button class="tile" data-go="settings"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="t">Optionen</span><span class="s">Grafik · Ton · Zeit</span></button>
+        <button class="tile" data-go="controls"><svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="22" rx="10" fill="none" stroke="currentColor" stroke-width="3"/><path d="M15 21v8M11 25h8" stroke="currentColor" stroke-width="3"/><circle cx="31" cy="23" r="2.2" fill="currentColor"/><circle cx="35" cy="28" r="2.2" fill="currentColor"/></svg><span class="t">Steuerung</span><span class="s">Tasten · Touch</span></button>
+        <button class="tile" id="bQuit" hidden><svg viewBox="0 0 48 48"><path d="M20 10H10v28h10M28 16l8 8-8 8M18 24h18" fill="none" stroke="currentColor" stroke-width="3"/></svg><span class="t">Beenden</span><span class="s">Zum Desktop</span></button>
+      </nav>
+    </div>
     <div class="mp">
-      <section data-s="home">
-        <div class="hero">
-          <span class="kicker">// Hauptmenü — v0.3</span>
-          <h1 class="logo">Drift<em>3D</em></h1>
-          <span class="jp">ドリフト・スリーディー</span>
-        </div>
-        <nav class="mainnav">
-          <button class="mi go" data-go="drive" id="bDrive"><span class="t">Fahren</span><span class="s">Training · Punkte · Rundenzeit</span></button>
-          <button class="mi" id="bRestart" hidden><span class="t">Neustart</span><span class="s">Zurück an die Startlinie</span></button>
-          <button class="mi" data-go="garage"><span class="t">Garage</span><span class="s">Autos · Tuning · Lack · Dyno</span></button>
-          <button class="mi" data-go="tracks"><span class="t">Strecken</span><span class="s">Kurs wählen oder selbst bauen</span></button>
-          <button class="mi" data-go="settings"><span class="t">Optionen</span><span class="s">Grafik · Ton · Tageszeit · Fahrwerk</span></button>
-          <button class="mi" data-go="controls"><span class="t">Steuerung</span><span class="s">Tastatur · Controller · Touch</span></button>
-          <button class="mi" id="bQuit" hidden><span class="t">Beenden</span><span class="s">Zurück zum Desktop</span></button>
-        </nav>
-      </section>
+      <section data-s="home"></section>
 
       <section data-s="garage" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="02 / Garage">Garage</h3><span class="coins" id="gCoins" hidden>0</span></div>

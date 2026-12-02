@@ -226,7 +226,8 @@ function menuCam(dt, cx, cz, inGarage) {
   if (!camInit) { camera.position.copy(camWant); camInit = true; } else camera.position.lerp(camWant, Math.min(1, dt * 3));
   camera.lookAt(camLook);
   if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
-  if (narrow) camera.clearViewOffset(); else camera.setViewOffset(w, h, -Math.min(w * 0.22, 290), 0, w, h);
+  // Startseite: Auto mittig und etwas höher (Kacheln unten); Unterseiten: Auto nach links (Panel rechts)
+  if (narrow) camera.clearViewOffset(); else if (screen === 'home') camera.setViewOffset(w, h, 0, h * 0.12, w, h); else camera.setViewOffset(w, h, Math.min(w * 0.2, 260), 0, w, h);
   world.sun.position.set(cx + 40, 70, cz + 25); world.sun.target.position.set(cx, 0, cz); world.sky.position.copy(camera.position);
 }
 
@@ -260,13 +261,13 @@ let paused = true, started = false, screen = 'home', gTab = 'cars';
 function show(sc) {
   if (screen === 'garage' && sc !== 'garage') leaveGarage();
   const wasGarage = screen === 'garage'; screen = sc;
-  document.querySelectorAll('.mp section').forEach(x => x.hidden = x.dataset.s !== sc);
+  document.querySelectorAll('.mp section').forEach(x => x.hidden = x.dataset.s !== sc); $('menu').dataset.s = sc;
   if (sc === 'tracks') renderTracks();
-  if (sc === 'home') { $('bDrive').querySelector('.t').textContent = started ? 'Weiter' : 'Fahren'; $('bRestart').hidden = !started; $('bQuit').hidden = !native; }
+  if (sc === 'home') { $('bDrive').querySelector('.t').textContent = started ? 'Weiter' : 'Fahren'; $('bDrive').querySelector('.s').textContent = started ? 'Zurück auf die Strecke' : 'Freies Training'; $('bRestart').hidden = !started; $('bQuit').hidden = !native; }
   if (sc === 'garage' && !wasGarage) enterGarage();
   if (sc === 'controls') renderControls();
   camInit = false; updHints(); requestAnimationFrame(paintRanges);
-  const first = document.querySelector('.mp section:not([hidden]) button'); if (first && input.usingPad) first.focus();
+  const first = document.querySelector(sc === 'home' ? '#dock .tile' : '.mp section:not([hidden]) button'); if (first && input.usingPad) first.focus();
 }
 function openMenu(sc = 'home') { paused = true; game.classList.add('paused'); $('menu').classList.add('open'); input.clear(); show(sc); }
 function closeMenu() {
@@ -277,7 +278,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 $('gOpen').onclick = () => openMenu();
 $('bRestart').onclick = () => { doReset(); closeMenu(); };
 $('bQuit').onclick = () => native && native.quit();
-function updNow() { $('mNow').textContent = models[cur].name + '  /  ' + track.def.name + '  /  ' + ratedHp(statsOf(models[cur])) + ' PS'; $('mCoins').textContent = fmtN(coins); }
+function updNow() { if ($('scName')) { const M = models[cur], ts = statsOf(M); $('scName').textContent = M.name; $('scSpec').textContent = ratedHp(ts) + ' PS · ' + Math.round(1250 * ts.mass) + ' kg · 7-Gang-DKG · Heckantrieb'; } $('mNow').textContent = models[cur].name + '  /  ' + track.def.name + '  /  ' + ratedHp(statsOf(models[cur])) + ' PS'; $('mCoins').textContent = fmtN(coins); }
 // Tasten-Hinweise unten im Menü, je nach Eingabegerät
 let hintPad = null;
 function updHints() {
@@ -524,11 +525,43 @@ $('padReset').onclick = () => { input.reset('pad'); saveControls(); renderContro
 
 // ---------- HUD ----------
 function gearRpm() { return [drive.label, drive.rpm]; }
+// ---------- Rundinstrument (Drehzahlmesser) ----------
+const tc = $('tacho'), tx = tc.getContext('2d');
+let shiftBlink = 0;
+function drawTacho(rpm, red, dt) {
+  const W = 520, c = W / 2, R = 236, MAX = 8000, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  const ang = v => a0 + (a1 - a0) * Math.max(0, Math.min(1, v / MAX));
+  tx.clearRect(0, 0, W, W);
+  // Gehäuse
+  const g = tx.createRadialGradient(c, c * 0.8, 30, c, c, R); g.addColorStop(0, 'rgba(30,33,40,.92)'); g.addColorStop(1, 'rgba(7,8,11,.9)');
+  tx.fillStyle = g; tx.beginPath(); tx.arc(c, c, R, 0, 7); tx.fill();
+  tx.lineWidth = 4; tx.strokeStyle = 'rgba(255,255,255,.14)'; tx.stroke();
+  // roter Bereich
+  tx.lineCap = 'butt'; tx.lineWidth = 14; tx.strokeStyle = 'rgba(224,50,43,.9)'; tx.beginPath(); tx.arc(c, c, R - 26, ang(red - 600), ang(MAX)); tx.stroke();
+  // Skala
+  tx.textAlign = 'center'; tx.textBaseline = 'middle';
+  for (let v = 0; v <= MAX; v += 250) {
+    const a = ang(v), major = v % 1000 === 0, r1 = R - 14, r2 = r1 - (major ? 30 : 14);
+    tx.strokeStyle = v >= red - 600 ? '#ff6a5e' : major ? '#eceef1' : 'rgba(255,255,255,.4)'; tx.lineWidth = major ? 5 : 2.5;
+    tx.beginPath(); tx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); tx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2); tx.stroke();
+    if (major) { tx.fillStyle = v >= red - 600 ? '#ff6a5e' : '#d5d8dd'; tx.font = '600 34px "Barlow Condensed", sans-serif'; tx.fillText(v / 1000, c + Math.cos(a) * (r2 - 28), c + Math.sin(a) * (r2 - 28)); }
+  }
+  // Drehzahlbogen mit Glühen
+  const shift = rpm > red - 350; shiftBlink = shift ? shiftBlink + dt : 0;
+  const col = shift ? (Math.floor(shiftBlink * 12) % 2 ? '#ffffff' : '#ff3b30') : '#ff6a13';
+  tx.lineCap = 'round'; tx.lineWidth = 12; tx.strokeStyle = col; tx.shadowColor = col; tx.shadowBlur = 22;
+  tx.beginPath(); tx.arc(c, c, R - 64, a0, Math.max(a0 + 0.001, ang(rpm))); tx.stroke(); tx.shadowBlur = 0;
+  // Nadel
+  const a = ang(rpm);
+  tx.lineWidth = 7; tx.strokeStyle = '#ffffff'; tx.beginPath(); tx.moveTo(c + Math.cos(a) * (R - 150), c + Math.sin(a) * (R - 150)); tx.lineTo(c + Math.cos(a) * (R - 18), c + Math.sin(a) * (R - 18)); tx.stroke();
+  tx.fillStyle = 'rgba(255,255,255,.35)'; tx.font = '500 17px "Plex Mono", monospace'; tx.fillText('x1000 U/MIN', c, c + R * 0.64);
+}
 let hudT = 0;
 function hud(dt) {
   hudT -= dt; const c = car.s, spd = car.speed, beta = c.u > 1 ? Math.abs(Math.atan2(c.v, c.u)) * 57.3 : 0;
   const [gear] = gearRpm();
   $('hSpd').textContent = Math.round(spd * 3.6); $('hAng').textContent = Math.round(beta) + '°'; $('hGear').textContent = gear;
+  drawTacho(drive.rpm, drive.red, dt);
   const rf = drive.rpm / drive.red; $('hRpm').style.width = (rf * 100).toFixed(1) + '%'; $('hRpm').classList.toggle('red', rf > 0.9); $('hRpmN').textContent = Math.round(drive.rpm / 100) * 100;
   if (hudT <= 0) {
     hudT = 0.1;
@@ -604,7 +637,7 @@ function syncCar(dt, inGarage) {
   for (const f of flames) { f.userData.t -= dt; f.material.opacity = f.userData.t > 0 ? 1 : 0; }
 }
 function focusMove(d) {
-  const els = [...document.querySelectorAll(editor.isOpen ? '#editor button, #editor input' : '.mp section:not([hidden]) button:not([disabled]), .mp section:not([hidden]) input')].filter(e => e.offsetParent);
+  const els = [...document.querySelectorAll(editor.isOpen ? '#editor button, #editor input' : screen === 'home' ? '#dock .tile' : '.mp section:not([hidden]) button:not([disabled]), .mp section:not([hidden]) input')].filter(e => e.offsetParent);
   if (!els.length) return; let i = els.indexOf(document.activeElement); i = i < 0 ? 0 : (i + d + els.length) % els.length; els[i].focus(); els[i].scrollIntoView({ block: 'nearest' });
 }
 function handleActions() {
