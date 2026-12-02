@@ -31,6 +31,7 @@
       <div hidden><i id="hRpm"></i><small id="hRpmN">850</small></div>
     </div>
   </div>
+  <div class="toast" id="toast"></div>
   <div class="vig" id="vig"></div>
   <div class="combo" id="combo"><span id="cVal">0</span><small id="cMul"></small></div>
 
@@ -103,15 +104,13 @@
       <section data-s="settings" hidden>
         <div class="mh"><button class="back" data-go="home" aria-label="Zurück">‹</button><h3 data-k="04 / Optionen">Optionen</h3></div>
         <div class="mrow"><button id="mGfx">Grafik: Hoch</button><button id="mOut">Konturen: an</button></div>
-        <div class="mrow"><button id="mCam">Kamera: Folgen</button><button id="mFull">Vollbild</button></div>
+        <div class="mrow"><button id="mCam" hidden>Kamera: Folgen</button><button id="mFull">Vollbild</button></div>
         <div class="mrow"><button id="mTod">Tageszeit: Tag</button><button id="mRetro" hidden>PS1-Texturen: an</button><button id="mGearbox">Getriebe: Automatik</button></div>
         <label>Lautstärke <span id="vVol"></span><input type="range" id="sVol" min="0" max="1" step="0.05" value="0.6"></label>
-        <h4>Fahrwerk</h4>
-        <label>Reifengrip <span id="vGrip"></span><input type="range" id="sGrip" min="0.6" max="1.6" step="0.05"></label>
-        <label>Motorleistung <span id="vPow"></span><input type="range" id="sPow" min="0.5" max="2" step="0.05"></label>
-        <label>Grip hinten <span id="vRear"></span><input type="range" id="sRear" min="0.7" max="1.2" step="0.01"></label>
-        <label>Gegenlenk-Hilfe <span id="vAs"></span><input type="range" id="sAs" min="0" max="1" step="0.05"></label>
-        <div class="mrow"><button id="bDef">Standardwerte</button></div>
+        <h4>Fahrhilfe</h4>
+        <label>Drift-Hilfe <span id="vAs"></span><input type="range" id="sAs" min="0" max="1" step="0.05"></label>
+        <p class="mnote">Grip, Leistung und Fahrwerk kaufst und stellst du in der Garage ein.</p>
+        <div class="mrow"><button id="bDef">Fahrhilfe zurücksetzen</button></div>
       </section>
 
       <section data-s="controls" hidden>

@@ -87,7 +87,7 @@ const drive = new Drivetrain();
 const upgrades = store.get('upgrades', {});
 let track, TG;
 const car = new Car();
-Object.assign(car.P, store.get('tuning', {}));
+{ const t = store.get('tuning', {}); if (t.assist != null) car.P.assist = t.assist; } // nur die Fahrhilfe ist frei einstellbar
 const score = new Score(); score.best = store.get('best', 0);
 const input = new Input(game, store.get('controls', null));
 const saveControls = () => store.set('controls', input.cfg);
@@ -187,7 +187,8 @@ function effects(dt) {
 }
 
 // ---------- Kamera ----------
-const CAMS = [['Folgen', 7.2, 2.6, 0.45], ['Weit', 12, 5, 0.35], ['Tief', 5.2, 1.4, 0.6], ['Haube', -0.6, 1.25, 0]];
+// Verfolger (Abstand, Höhe, Nachziehen) und feste Kameras am Auto (negativer Abstand = vor der Mitte)
+const CAMS = [['Verfolger', 6.4, 2.1, 0.45], ['Verfolger weit', 10.5, 3.6, 0.35], ['Tief', 4.9, 1.15, 0.6], ['Motorhaube', -1.05, 1.22, 0], ['Stoßstange', -2.55, 0.5, 0]];
 let camYaw = 0, camInit = false, shake = 0;
 const camPos = new THREE.Vector3();
 // Kamera mit rechter Maustaste drehen; beim Fahren gleitet sie zurück
@@ -203,7 +204,7 @@ function updateCam(dt) {
   const ch = Math.cos(c.h), sh = Math.sin(c.h), vx = c.u * ch - c.v * sh, vy = c.u * sh + c.v * ch;
   if (dist < 0) {
     camPos.set(c.x - ch * dist, hgt, c.y - sh * dist); camera.position.copy(camPos);
-    camera.lookAt(c.x + ch * 20, 1.0, c.y + sh * 20); camYaw = c.h;
+    camera.lookAt(c.x + ch * 25, hgt * 0.85, c.y + sh * 25); camYaw = c.h;
   } else {
     let tgtYaw = c.h; if (spd > 3 && c.u > 0) { let d = Math.atan2(vy, vx) - c.h; d = Math.atan2(Math.sin(d), Math.cos(d)); tgtYaw = c.h + d * lagV; }
     // Rückwärts: Kamera gleitet nach vorne und schaut in Fahrtrichtung
@@ -483,16 +484,19 @@ $('mRetro').onclick = () => { settings.retro = !settings.retro; saveSettings(); 
 $('mTod').onclick = () => { const i = TODS.findIndex(t => t[0] === settings.tod); settings.tod = TODS[(i + 1) % TODS.length][0]; applyTod(); saveSettings(); };
 $('mGfx').onclick = () => { settings.gfxHi = !settings.gfxHi; applyGfx(); saveSettings(); };
 $('mOut').onclick = () => { settings.outlines = !settings.outlines; applyOutlines(); saveSettings(); };
-function nextCam() { settings.cam = (settings.cam + 1) % CAMS.length; camInit = false; applyCam(); saveSettings(); }
+// Kurze Einblendung mitten im Bild (Kamera, Getriebe usw.)
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1300); }
+function nextCam() { settings.cam = (settings.cam + 1) % CAMS.length; camInit = false; applyCam(); saveSettings(); toast('Kamera: ' + CAMS[settings.cam][0]); }
 $('mCam').onclick = nextCam;
 function toggleFull() { if (native) return native.toggleFullscreen(); if (document.fullscreenElement) document.exitFullscreen(); else (document.documentElement.requestFullscreen || (() => {})).call(document.documentElement); }
 $('mFull').onclick = toggleFull;
 $('sVol').value = settings.vol; $('vVol').textContent = Math.round(settings.vol * 100) + ' %';
 $('sVol').oninput = e => { settings.vol = +e.target.value; sound.setVolume(settings.vol); $('vVol').textContent = Math.round(settings.vol * 100) + ' %'; saveSettings(); };
-const sl = [['sGrip', 'grip', 'vGrip', v => v.toFixed(2) + '×'], ['sPow', 'pow', 'vPow', v => Math.round(v * 100) + ' %'], ['sRear', 'rear', 'vRear', v => Math.round(v * 100) + ' %'], ['sAs', 'assist', 'vAs', v => Math.round(v * 100) + ' %']];
+const sl = [['sAs', 'assist', 'vAs', v => Math.round(v * 100) + ' %']]; // Leistung/Grip/Fahrwerk gibt es nur noch in der Garage
 function syncUI() { for (const [id, k, vid, f] of sl) { $(id).value = car.P[k]; $(vid).textContent = f(car.P[k]); } }
-for (const [id, k, vid, f] of sl) $(id).addEventListener('input', e => { car.P[k] = +e.target.value; $(vid).textContent = f(car.P[k]); store.set('tuning', car.P); });
-$('bDef').onclick = () => { Object.assign(car.P, DEF); syncUI(); store.set('tuning', car.P); };
+for (const [id, k, vid, f] of sl) $(id).addEventListener('input', e => { car.P[k] = +e.target.value; $(vid).textContent = f(car.P[k]); store.set('tuning', { assist: car.P.assist }); });
+$('bDef').onclick = () => { car.P.assist = DEF.assist; syncUI(); store.set('tuning', { assist: car.P.assist }); };
 
 // ---------- Steuerung / Belegung ----------
 let capBtn = null, capTimer = 0;

@@ -38,7 +38,8 @@ export class Drivetrain {
     // Automatik
     this.overrideT = Math.max(0, this.overrideT - dt);
     if (!this.manual && this.overrideT <= 0 && !this.rev && this.shiftT <= 0) {
-      const drifting = c.drift || c.spin;
+      // nur bei echtem Driftwinkel Gang halten; Radschlupf auf der Geraden schaltet normal hoch
+      const drifting = c.drift && Math.abs(Math.atan2(c.v, Math.max(c.u, 0.1))) > 0.2;
       if (drifting) {
         // im Drift: Gang halten; nur hoch, wenn man lange im Begrenzer hängt; runter, wenn die Drehzahl wegbricht
         if (this.gear < n && this.limT > 0.6) { this.gear++; this.shiftT = 0.25; this.events.push('up'); this.limT = 0; }
