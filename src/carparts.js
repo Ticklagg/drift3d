@@ -1,5 +1,29 @@
 // Hochauflösende Licht-Texturen und 3D-Radteile (Felge mit Speichen, Bremsscheibe, Sattel, Federbein)
 import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+// Rad-Modell "Car wheel with brake disc - Low poly" von MMC Works (CC BY 4.0): Reifen, Felge, Bremsscheibe, Sattel
+const WDIR = 'assets/models/wheel/';
+let wheelModel = null;
+export async function loadWheelModel() {
+  if (wheelModel) return wheelModel;
+  try {
+    const head = await fetch(WDIR + 'wheel.fbx', { method: 'HEAD' }); if (!head.ok) return null;
+    const TL = new THREE.TextureLoader(), tex = (f, srgb) => { const t = TL.load(WDIR + f); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.smooth = true; return t; };
+    const rimMat = new THREE.MeshStandardMaterial({ map: tex('wheel-brake-disc_Base_Color.jpg', true), metalnessMap: tex('wheel-brake-disc_Metallic.jpg'), roughnessMap: tex('wheel-brake-disc_roughness.jpg'),
+      normalMap: tex('wheel-brake-disc_Normal_DirectX.jpg'), normalScale: new THREE.Vector2(1, -1), metalness: 1, roughness: 1 });
+    const tireMat = new THREE.MeshStandardMaterial({ map: tex('tire-low-diffuse.jpg', true), normalMap: tex('tire-low-normal.jpg'), roughness: 0.92, metalness: 0 });
+    const mgr = new THREE.LoadingManager(); mgr.setURLModifier(u => /\.(png|jpe?g|tga)$/i.test(u) ? WDIR + 'tire-low-diffuse.jpg' : u);
+    const obj = await new FBXLoader(mgr).loadAsync(WDIR + 'wheel.fbx'); obj.updateMatrixWorld(true);
+    const parts = {};
+    obj.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); parts[o.name] = g; });
+    const bb = new THREE.Box3().setFromBufferAttribute(parts['tire-low'].attributes.position);
+    const center = bb.getCenter(new THREE.Vector3()), radius = bb.getSize(new THREE.Vector3()).y / 2;
+    for (const g of Object.values(parts)) g.translate(-center.x, -center.y, -center.z);
+    wheelModel = { parts, radius, mats: { tire: tireMat, rim: rimMat } };
+    return wheelModel;
+  } catch (e) { console.warn('Rad-Modell konnte nicht geladen werden', e); return null; }
+}
 
 function smoothTex(w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
@@ -45,8 +69,9 @@ const darkMetal = new THREE.MeshPhongMaterial({ color: 0x1e2024, shininess: 40, 
 const springMat = new THREE.MeshPhongMaterial({ color: 0xe0322b, shininess: 80, specular: 0x664444 });
 
 // w: { piv, spin, r } – Radträger-Gruppe (lenkt) und Dreh-Gruppe (rotiert um z)
-export function addWheelHardware(wheels) {
+export function addWheelHardware(wheels, wm) {
   for (const w of wheels) {
+    if (wm) { addModelWheel(w, wm); continue; }
     const side = Math.sign(w.piv.position.z) || 1, R = w.r, rR = R * 0.64, Wd = 0.24;
     w.spin.traverse(o => { if (o.userData.part === 'rim') o.visible = false; }); // flache Modell-Felge weg
     const spinG = new THREE.Group(), fixG = new THREE.Group(); w.spin.add(spinG); w.piv.add(fixG);
@@ -75,4 +100,24 @@ export function addWheelHardware(wheels) {
     const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.009, 5), springMat); spring.position.copy(damper.position); spring.rotation.copy(damper.rotation); fixG.add(spring);
     for (const m of [barrel, disc, cal, spring]) m.castShadow = true;
   }
+}
+
+// Rad-Modell einsetzen: Reifen, Felge und Scheibe drehen sich, Sattel steht; Federbein bleibt
+function addModelWheel(w, wm) {
+  const side = Math.sign(w.piv.position.z) || 1;
+  w.spin.traverse(o => { if (o.userData.part) o.visible = false; }); // Modell-Rad des Autos ausblenden
+  const s = w.r / wm.radius;
+  const make = (names, parent) => {
+    const g = new THREE.Group(); g.scale.setScalar(s); g.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // Bremsseite (+x) nach innen
+    for (const n of names) { const geo = wm.parts[n]; if (!geo) continue; const m = new THREE.Mesh(geo, n === 'tire-low' ? wm.mats.tire : wm.mats.rim); m.castShadow = m.receiveShadow = true; g.add(m); }
+    parent.add(g); return g;
+  };
+  make(['tire-low', 'wheel-full', 'brake-disc'], w.spin);
+  make(['brake-caliper'], w.piv);
+  // Federbein
+  const fixG = new THREE.Group(); w.piv.add(fixG);
+  const damper = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.4, 8), darkMetal); damper.position.set(0, 0.22, -side * 0.15); damper.rotation.x = side * 0.25; fixG.add(damper);
+  const pts = []; for (let i = 0; i <= 120; i++) { const t = i / 120, a = t * Math.PI * 12; pts.push(new THREE.Vector3(Math.cos(a) * 0.05, -0.13 + t * 0.26, Math.sin(a) * 0.05)); }
+  const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.009, 5), springMat); spring.position.copy(damper.position); spring.rotation.copy(damper.rotation); fixG.add(spring);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.42), darkMetal); arm.position.set(0, -0.08, -side * 0.3); fixG.add(arm);
 }

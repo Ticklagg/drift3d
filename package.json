@@ -6,7 +6,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
-    "serve": "python -m http.server 8123",
+    "serve": "python tools/serve.py",
     "dist": "electron-builder --win --publish never"
   },
   "devDependencies": {

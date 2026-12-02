@@ -51,7 +51,8 @@ export class Car {
     const S = this.setup, lock = (S.steer + this.steerAdd) * Math.PI / 180, maxSt = lock / (1 + spd / (c.drift ? 60 : 22));
     const align = c.u > 2 ? Math.max(-lock, Math.min(lock, Math.atan2(c.v + A * c.r, c.u))) : 0;
     const intoTurn = -Math.sign(steerIn) === Math.sign(beta);
-    const tgt = c.drift && P.assist > 0 ? align + (intoTurn ? steerIn * maxSt * 0.35 : 0) : steerIn * maxSt + align * P.assist * (1 - Math.abs(steerIn) * 0.5);
+    const bAbs = Math.abs(beta), alignK = 1 - Math.min(1, Math.max(0, (bAbs - 0.95) / 0.3)); // ab ~55° lenkt die Hilfe nicht mehr gegen
+    const tgt = c.drift && P.assist > 0 ? align * alignK + (intoTurn ? steerIn * maxSt * 0.35 : steerIn * maxSt * (1 - alignK)) : steerIn * maxSt + align * P.assist * alignK * (1 - Math.abs(steerIn) * 0.5);
     c.st += (Math.max(-lock, Math.min(lock, tgt)) - c.st) * Math.min(1, dt * 8);
     const st = c.st, cs = Math.cos(st), sn = Math.sin(st);
     const nr = track.nearest(c.x, c.y, c.ti); c.ti = nr.i; c.on = nr.d < track.TW / 2 + 1.3; c.off = nr.d;
@@ -93,10 +94,12 @@ export class Car {
       if (c.drift && P.assist > 0) {
         // Zielwinkel: in die Kurve lenken = mehr Winkel, dagegen = raus
         const side = Math.sign(be), into = -Math.sign(steerIn) === side ? Math.abs(steerIn) : 0, out = -Math.sign(steerIn) === -side ? Math.abs(steerIn) : 0;
-        let mag = gas && !K.hb ? 0.5 + 0.5 * into * K.gas - 0.48 * out : 0; // voll in die Kurve + Vollgas = sehr viel Winkel if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
+        // voll in die Kurve + Vollgas = sehr viel Winkel, bis über die Grenze
+        let mag = gas && !K.hb ? 0.5 + 0.8 * into * K.gas - 0.48 * out : 0;
+        if (K.hb) mag = Math.max(mag, 0.6); if (brake) mag = 0.05;
         c.bT += (side * mag - c.bT) * Math.min(1, dt * 3);
         // Übertreibt man es (Winkel > ~60°), lässt die Hilfe los und das Auto dreht sich
-        const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 1.0) / 0.35)), as = P.assist * fade;
+        const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.95) / 0.3)), as = P.assist * fade;
         ra = ra * (1 - 0.75 * as) + as * (9 * (be - c.bT) + 2.5 * dbe);
         if (gas && !K.hb && spd < c.dSpd) c.u += P.assist * 2.5 * P.pow * this.carPow * dt; // Handbremse: Hinterräder blockiert, kein Vortrieb
       } else { const fade = 1 - Math.min(1, Math.max(0, (Math.abs(be) - 0.9) / 0.4)); ra += P.assist * fade * (KB * be - KR * c.r * Math.min(1, Math.abs(be) * 3)); c.bT = be; }

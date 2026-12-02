@@ -41,7 +41,7 @@ electron/             Desktop-Hülle
 ```
 
 ## Lokal starten
-Web: `python -m http.server 8123`, dann http://localhost:8123 öffnen.
+Web: `python tools/serve.py`, dann http://localhost:8123 öffnen.
 
 Desktop (Node.js nötig):
 ```
@@ -63,4 +63,5 @@ Anton, Barlow Condensed und IBM Plex Mono liegen in `assets/fonts/` (SIL Open Fo
 
 ## Credits
 - Automodell "VEHICLE - BMW M4 GTS (2015)" von Thcyrax, CC BY 4.0 – https://sketchfab.com/3d-models/vehicle-bmw-m4-gts-2015-fe629c7616314cff8243b667062b31d8 (Einbau siehe `assets/models/README.md`)
+- Rad-Modell "Car wheel with brake disc - Low poly" von MMC Works, CC BY 4.0 – https://sketchfab.com/3d-models/car-wheel-with-brake-disc-low-poly-5b9bb83857674cd5a866f35fbf7fe8d4
 - Motorsound: eigene Synthese in `src/engine-worklet.js`, angelehnt an Baldan et al. (2015), "Physically informed car engine sound synthesis for virtual and augmented environments"

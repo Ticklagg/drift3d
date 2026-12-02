@@ -15,9 +15,9 @@ const pick = (R, a) => a[Math.floor(R() * a.length)];
 
 // Gras: vier Grüntöne, Halme als 1x2-Pixel
 export const grassTex = () => pix(64, 64, (x, W, H, R) => {
-  P(x, '#4f8a37', 0, 0, W, H);
-  for (let i = 0; i < 900; i++) P(x, pick(R, ['#467d31', '#5a9940', '#3f722c', '#64a447']), R() * W | 0, R() * H | 0);
-  for (let i = 0; i < 140; i++) { const X = R() * W | 0, Y = R() * H | 0; P(x, '#356126', X, Y, 1, 2); P(x, '#73b252', X, Y - 1); }
+  P(x, '#5a7442', 0, 0, W, H);
+  for (let i = 0; i < 900; i++) P(x, pick(R, ['#536b3d', '#627c49', '#4b6237', '#6b8450', '#706f45']), R() * W | 0, R() * H | 0);
+  for (let i = 0; i < 140; i++) { const X = R() * W | 0, Y = R() * H | 0; P(x, '#3f5330', X, Y, 1, 2); P(x, '#7a8f58', X, Y - 1); }
   for (let i = 0; i < 6; i++) { const X = R() * W | 0, Y = R() * H | 0; P(x, pick(R, ['#e9e27a', '#f2f0ea', '#d86fa0']), X, Y); }
 }, [1, 1], 7);
 
