@@ -108,7 +108,7 @@ function addModelWheel(w, wm) {
   w.spin.traverse(o => { if (o.userData.part) o.visible = false; }); // Modell-Rad des Autos ausblenden
   const s = w.r / wm.radius;
   const make = (names, parent) => {
-    const g = new THREE.Group(); g.scale.setScalar(s); g.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2; // Bremsseite (+x) nach innen
+    const g = new THREE.Group(); g.scale.setScalar(s); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; // Felgenfront nach außen, Bremse nach innen
     for (const n of names) { const geo = wm.parts[n]; if (!geo) continue; const m = new THREE.Mesh(geo, n === 'tire-low' ? wm.mats.tire : wm.mats.rim); m.castShadow = m.receiveShadow = true; g.add(m); }
     parent.add(g); return g;
   };
