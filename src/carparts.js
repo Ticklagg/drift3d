@@ -158,7 +158,11 @@ export function addInterior(body, C = M4_CABIN) {
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); G.add(m); return m; };
   const len = C.front - C.back, cxm = (C.front + C.back) / 2;
   // dunkle Innenschale: man sieht nicht mehr durchs ganze Auto
-  add(new THREE.BoxGeometry(len, C.roof - C.floor - 0.03, C.hw * 2), intShell, cxm, (C.roof + C.floor) / 2, 0);
+  // Seitenprofil wie die Dachlinie (Scheiben vorn/hinten schräg), quer extrudiert
+  const prof = new THREE.Shape([new THREE.Vector2(C.back, C.floor), new THREE.Vector2(C.front, C.floor), new THREE.Vector2(C.front, C.belt - 0.02),
+    new THREE.Vector2(C.front - 0.62, C.roof - 0.04), new THREE.Vector2(C.back + 0.55, C.roof - 0.04), new THREE.Vector2(C.back, C.belt - 0.02)]);
+  const shellGeo = new THREE.ExtrudeGeometry(prof, { depth: C.hw * 1.9, bevelEnabled: false }); shellGeo.translate(0, 0, -C.hw * 0.95);
+  add(shellGeo, intShell, 0, 0, 0);
   // Armaturenbrett mit Display
   add(new THREE.BoxGeometry(0.3, 0.16, C.hw * 1.9), intDark, C.front - 0.12, C.belt - 0.04, 0);
   add(new THREE.BoxGeometry(0.02, 0.08, 0.2), screenMat, C.front - 0.28, C.belt + 0.06, 0, 0, 0, -0.25);
@@ -178,7 +182,8 @@ export function addInterior(body, C = M4_CABIN) {
     for (const s of [-0.09, 0.09]) add(new THREE.BoxGeometry(0.02, 0.48, 0.045), beltMat, sx - 0.17, C.floor + 0.42, sz + s, 0, 0, 0.16);
   }
   // Käfig direkt hinter den Sitzen (orange, wie beim GTS)
-  const hx = sx - 0.42, r = 0.024, top = C.roof - 0.07, low = C.floor + 0.02, wz = C.hw * 0.88;
+  const roofAt = x => { const x0 = C.back, x1 = C.back + 0.55, x2 = C.front - 0.62; if (x >= x1 && x <= x2) return C.roof - 0.04; if (x < x1) return C.belt + (C.roof - 0.04 - C.belt) * Math.max(0, (x - x0) / (x1 - x0)); return C.belt + (C.roof - 0.04 - C.belt) * Math.max(0, (C.front - x) / (C.front - x2)); };
+  const hx = sx - 0.3, r = 0.024, top = roofAt(hx) - 0.06, low = C.floor + 0.02, wz = C.hw * 0.88;
   const hoop = [new THREE.Vector3(hx, low, -wz), new THREE.Vector3(hx, top - 0.06, -wz), new THREE.Vector3(hx, top, -wz * 0.6), new THREE.Vector3(hx, top, wz * 0.6), new THREE.Vector3(hx, top - 0.06, wz), new THREE.Vector3(hx, low, wz)];
   G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoop, false, 'catmullrom', 0.1), 40, r, 6), cageMat));
   G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(hx, top - 0.03, wz * 0.7), new THREE.Vector3(hx, low + 0.05, -wz * 0.8)]), 4, r * 0.9, 6), cageMat));
